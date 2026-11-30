@@ -14,8 +14,8 @@ const IFRAME_ALLOW = 'autoplay; fullscreen; encrypted-media; picture-in-picture;
 const LAYOUTS = [
   { key: 'grid', label: '분할' },
   { key: 'focus', label: '큰 화면 + 아래' },
-  { key: 'side', label: '큰 화면 + 옆' },
-  { key: 'row', label: '가로 한 줄' }
+  { key: 'side', label: '메인 + 서브' }, // 왼쪽 큰 화면 + 오른쪽 작은 화면들
+  { key: 'side-rev', label: '서브 + 메인' } // 왼쪽 작은 화면들 + 오른쪽 큰 화면
 ];
 
 // 단축키. 영상·채팅 iframe 안에 포커스가 있을 때는 확장(soop_frames.js)이 같은 키를 멀티뷰로 넘겨준다.
@@ -133,7 +133,7 @@ const LayoutIcon = ({ kind }) => {
     grid: [box(1, 1, 8, 5, 1), box(11, 1, 8, 5, 2), box(1, 8, 8, 5, 3), box(11, 8, 8, 5, 4)],
     focus: [box(1, 1, 18, 8, 1), box(1, 10.5, 5.3, 2.5, 2), box(7.35, 10.5, 5.3, 2.5, 3), box(13.7, 10.5, 5.3, 2.5, 4)],
     side: [box(1, 1, 13, 12, 1), box(15, 1, 4, 3.6, 2), box(15, 5.2, 4, 3.6, 3), box(15, 9.4, 4, 3.6, 4)],
-    row: [box(1, 4, 3.8, 6, 1), box(5.7, 4, 3.8, 6, 2), box(10.4, 4, 3.8, 6, 3), box(15.1, 4, 3.8, 6, 4)]
+    'side-rev': [box(6, 1, 13, 12, 1), box(1, 1, 4, 3.6, 2), box(1, 5.2, 4, 3.6, 3), box(1, 9.4, 4, 3.6, 4)]
   };
   return (
     <svg viewBox="0 0 20 14" className="h-3.5 w-5" aria-hidden="true">
@@ -203,14 +203,14 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) 
         : `${name} 방송 불러오는 중… 방송이 나오기 시작하면 채팅이 열려요.`
     );
   }
-  return <WidthFitFrame key={`chat-${reloadToken}`} title={`${name} 채팅`} src={src} minWidth={SOOP_CHAT_MIN_WIDTH} />;
+  return <WidthFitFrame key={`chat-${reloadToken}`} chatId={id} title={`${name} 채팅`} src={src} minWidth={SOOP_CHAT_MIN_WIDTH} />;
 }
 
 // 숲 채팅 화면(#chatting_area)은 최소 폭이 400px이라, 채팅 칸이 그보다 좁으면 오른쪽이 잘린다.
 // 그래서 칸 폭에 맞춰(좌우 기준) 통째로 줄여 보여 주고, 줄인 만큼 높이는 늘려서 위아래도 칸을 꽉 채운다.
 const SOOP_CHAT_MIN_WIDTH = 400;
 
-function WidthFitFrame({ title, src, minWidth }) {
+function WidthFitFrame({ chatId, title, src, minWidth }) {
   const boxRef = useRef(null);
   const [size, setSize] = useState(null);
 
@@ -232,6 +232,7 @@ function WidthFitFrame({ title, src, minWidth }) {
         title={title}
         src={src}
         allow={IFRAME_ALLOW}
+        data-chat-id={chatId}
         className="mv-fade-in absolute left-0 top-0 border-0"
         style={
           size
@@ -292,7 +293,7 @@ function Tile({ id, index, count, stream, layout, chatOn, isChatTarget, login, r
         <TileButton label={`${name} 뒤 칸으로`} disabled={index === count - 1} onClick={() => actions.move(id, 1)}>
           <Icon d={ICONS.right} className="h-3.5 w-3.5" />
         </TileButton>
-        {(layout === 'focus' || layout === 'side') && index > 0 && (
+        {layout !== 'grid' && index > 0 && (
           <TileButton label={`${name} 큰 화면으로`} onClick={() => actions.makeMain(id)}>
             <Icon d={ICONS.expand} className="h-3.5 w-3.5" />
           </TileButton>
@@ -441,7 +442,7 @@ function FloatingMenu({ open, layout, onLayout, chatOn, onToggleChat, login, onR
             }`}
           >
             <LayoutIcon kind={option.key} />
-            <span className="whitespace-nowrap">{option.label.replace('큰 화면 + ', '큰+')}</span>
+            <span className="whitespace-nowrap">{option.label.replace('큰 화면 + ', '큰+').replace(' + ', '+')}</span>
           </button>
         ))}
       </div>
@@ -618,6 +619,23 @@ export default function MultiView() {
     [chatOn, setChatVisible]
   );
 
+  // 고른 채팅의 입력칸에 바로 커서를 둔다.
+  // 채팅 프레임으로 포커스를 넘기고, 프레임 안 입력칸은 확장(soop_frames.js)이 메시지를 받아 포커스한다.
+  // 채팅이 막 켜지거나 화면에 나타나는 중일 수 있어 잠깐 동안 몇 번 다시 시도한다.
+  const focusChat = useCallback(id => {
+    let tries = 0;
+    const attempt = () => {
+      const frame = document.querySelector(`.mv-chat-panel iframe[data-chat-id="${CSS.escape(id)}"]`);
+      if (frame && frame.getClientRects().length > 0) {
+        frame.focus();
+        frame.contentWindow?.postMessage({ source: 'planb-mv-page', type: 'focus-chat' }, SOOP_ORIGIN);
+      } else if (tries++ < 20) {
+        setTimeout(attempt, 100);
+      }
+    };
+    setTimeout(attempt, 0);
+  }, []);
+
   // ---- 단축키 ----
   const handleShortcut = useCallback(
     code => {
@@ -633,16 +651,18 @@ export default function MultiView() {
       if (code === 'KeyQ') {
         const next = slots[(slots.indexOf(activeChat) + 1) % slots.length];
         showChat(next);
+        focusChat(next);
         say(`${nameOf(next)} 채팅`);
         return;
       }
       const index = Number(code.replace('Digit', '')) - 1;
       if (slots[index]) {
         showChat(slots[index]);
+        focusChat(slots[index]);
         say(`${nameOf(slots[index])} 채팅`);
       }
     },
-    [slots, activeChat, showChat, setChatVisible]
+    [slots, activeChat, showChat, setChatVisible, focusChat]
   );
 
   useEffect(() => {

@@ -36,6 +36,33 @@
     true
   );
 
+  // 채팅 프레임: 멀티뷰가 단축키로 이 채팅을 고르면 입력칸(#write_area)에 바로 커서를 둔다.
+  // 멀티뷰(다른 출처)는 프레임 안의 입력칸을 직접 고를 수 없어서, 메시지를 받아 여기서 포커스한다.
+  if (isChat) {
+    window.addEventListener('message', event => {
+      if (event.source !== window.parent || event.origin !== topOrigin) return;
+      if (event.data?.source !== 'planb-mv-page' || event.data.type !== 'focus-chat') return;
+      const startedAt = Date.now();
+      const focusInput = () => {
+        const input = document.getElementById('write_area');
+        if (input && input.getClientRects().length > 0) {
+          window.focus();
+          input.focus();
+          // 이미 쓰던 글이 있으면 그 끝에 커서를 둔다
+          const range = document.createRange();
+          range.selectNodeContents(input);
+          range.collapse(false);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        } else if (Date.now() - startedAt < 5000) {
+          setTimeout(focusInput, 150);
+        }
+      };
+      focusInput();
+    });
+  }
+
   if (!isChat) {
     // 플레이어 프레임: 방송 페이지의 플레이어(#player, 조작 버튼 포함)만 프레임 전체로 보여 주고 나머지(헤더·검색·채팅·방송 정보)는 숨긴다.
     // 채팅은 멀티뷰가 채팅 프레임으로 따로 붙인다.

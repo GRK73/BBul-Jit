@@ -30,15 +30,15 @@
   grid-template: "a a a" 3fr "b c d" 1fr / 1fr 1fr 1fr;
 }
 
-/* 큰 화면 + 오른쪽 작은 화면 3칸 */
+/* 메인 + 서브: 왼쪽 큰 화면 + 오른쪽 작은 화면 3칸 */
 .mv-stage-grid[data-layout="side"]:not([data-count="1"]) {
   grid-template: "a b" 1fr "a c" 1fr "a d" 1fr / 3fr 1fr;
 }
 
-/* 가로 한 줄 */
-.mv-stage-grid[data-layout="row"][data-count="2"] { grid-template: "a b" 1fr / 1fr 1fr; }
-.mv-stage-grid[data-layout="row"][data-count="3"] { grid-template: "a b c" 1fr / 1fr 1fr 1fr; }
-.mv-stage-grid[data-layout="row"][data-count="4"] { grid-template: "a b c d" 1fr / 1fr 1fr 1fr 1fr; }
+/* 서브 + 메인: 왼쪽 작은 화면 3칸 + 오른쪽 큰 화면 */
+.mv-stage-grid[data-layout="side-rev"]:not([data-count="1"]) {
+  grid-template: "b a" 1fr "c a" 1fr "d a" 1fr / 1fr 3fr;
+}
 
 /* 끌어다 놓는 동안만 iframe 위를 덮는다(iframe 위에서는 부모 페이지가 끌기 이벤트를 못 받는다) */
 .mv-drop-cell {
