@@ -681,16 +681,34 @@ export default function MultiView() {
   }, [handleShortcut]);
 
   // ---- 채팅 다시 띄우기 ----
-  // 채팅에 "본인확인이 필요합니다."가 뜨면(확장이 알려 줌) 로그인 쿠키를 다시 복사한 뒤 그 채팅 프레임을 새로 만든다.
-  // 정말 본인확인이 안 된 계정이면 끝없이 반복하지 않도록 채널마다 2분 안에 3번까지만 한다.
+  // 확장이 알려 주는 경우 그 채널의 채팅 프레임을 새로 만든다.
+  // - verification: "본인확인이 필요합니다."가 뜸 → 로그인 쿠키를 다시 복사한 뒤 띄운다.
+  //   정말 본인확인이 안 된 계정이면 끝없이 반복하지 않도록 채널마다 2분 안에 3번까지만.
+  // - player-mode: 영상의 스크린 모드·전체 화면 모드를 켜고 꺼서 채팅이 끊김
+  // - chat-detached: 플레이어와 채팅의 연결이 바뀌거나 끊김
+  //   (사용자가 누를 때마다 생길 수 있어 횟수 제한 없이, 너무 잦은 신호만 1.5초 안에 한 번으로 묶는다)
   const [chatReopen, setChatReopen] = useState({}); // 채널 → 다시 띄운 횟수(채팅 프레임 key에 쓴다)
   const reopenHistoryRef = useRef(new Map());
-  const reopenChat = useCallback(async id => {
-    const recent = (reopenHistoryRef.current.get(id) || []).filter(t => Date.now() - t < 2 * 60 * 1000);
-    if (recent.length >= 3) return;
-    reopenHistoryRef.current.set(id, [...recent, Date.now()]);
-    await bridgeRef.current.sync(); // 쿠키 사본(본인확인 쿠키 포함)을 새로 만든다
-    await new Promise(resolve => setTimeout(resolve, 600 * (recent.length + 1)));
+  const lastReopenRef = useRef(new Map());
+  const reopenChat = useCallback(async (id, reason) => {
+    const now = Date.now();
+    if (now - (lastReopenRef.current.get(id) || 0) < 1500) return;
+    lastReopenRef.current.set(id, now);
+    let delay = 300;
+    if (reason !== 'verification') {
+      // 혹시 신호가 계속 오더라도 채널마다 1분 안에 5번까지만 다시 띄운다
+      const key = `${id}:mode`;
+      const recent = (reopenHistoryRef.current.get(key) || []).filter(t => now - t < 60 * 1000);
+      if (recent.length >= 5) return;
+      reopenHistoryRef.current.set(key, [...recent, now]);
+    } else {
+      const recent = (reopenHistoryRef.current.get(id) || []).filter(t => now - t < 2 * 60 * 1000);
+      if (recent.length >= 3) return;
+      reopenHistoryRef.current.set(id, [...recent, now]);
+      await bridgeRef.current.sync(); // 쿠키 사본(본인확인 쿠키 포함)을 새로 만든다
+      delay = 600 * (recent.length + 1);
+    }
+    await new Promise(resolve => setTimeout(resolve, delay));
     setChatReopen(current => ({ ...current, [id]: (current[id] || 0) + 1 }));
     say(`${nameOf(id)} 채팅을 다시 띄웠어요.`);
   }, []);
@@ -717,7 +735,7 @@ export default function MultiView() {
       } else if (data.type === 'player-ready') {
         setReadyPlayers(current => (current.has(data.channelId) ? current : new Set(current).add(data.channelId)));
       } else if (data.type === 'chat-needs-reopen') {
-        reopenChatRef.current(data.channelId);
+        reopenChatRef.current(data.channelId, data.reason);
       }
     };
     window.addEventListener('message', onMessage);

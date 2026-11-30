@@ -118,6 +118,28 @@
     //   - 광고 중에는 #da_btn_click("광고 페이지 보기")·#da_btn_skip("초 후 광고 SKIP")이 보인다
     //   - 실제 방송은 video#livePlayer이고, 불러오는 동안 #player에 buffering_state가 붙는다
     const post = message => window.parent.postMessage({ source: 'planb-soop-frame', channelId, ...message }, topOrigin);
+
+    // 플레이어의 스크린 모드·전체 화면 모드를 켜고 끄면 숲이 채팅을 그 모드 쪽으로 옮겨서, 멀티뷰의 채팅창(팝업 채팅)이 끊긴다.
+    // 모드가 바뀌면 멀티뷰에 알려 그 채널 채팅을 다시 띄우게 한다(숲 코드: body에 screen_mode / fullScreen_mode 클래스를 붙였다 뗀다).
+    // 채팅 메시지·후원·이모티콘처럼 채팅 내용이 바뀌는 것은 보지 않는다.
+    const MODE_CLASSES = ['screen_mode', 'fullScreen_mode'];
+    const currentMode = () => MODE_CLASSES.filter(c => document.body?.classList.contains(c)).join(',');
+    let modeWatching = false;
+    const watchPlayerMode = () => {
+      if (modeWatching || !document.body) return;
+      modeWatching = true;
+      let lastMode = currentMode();
+      let timer = null;
+      new MutationObserver(() => {
+        const mode = currentMode();
+        if (mode === lastMode) return;
+        lastMode = mode;
+        // 모드가 바뀌는 동안 숲이 채팅을 옮기므로 잠깐 기다렸다가 알린다
+        clearTimeout(timer);
+        timer = setTimeout(() => post({ type: 'chat-needs-reopen', reason: 'player-mode' }), 800);
+      }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    };
+
     const isShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
     const adShowing = () => isShown(document.getElementById('da_btn_click')) || isShown(document.getElementById('da_btn_skip'));
 
@@ -149,6 +171,7 @@
       if (!readySent && (state === 'playing' || Date.now() - startedAt > 90000)) {
         readySent = true;
         post({ type: 'player-ready' });
+        watchPlayerMode();
       }
       if (!readySent) setTimeout(check, 500);
     };
@@ -169,4 +192,42 @@
     return;
   }
   Object.defineProperty(window, 'opener', { get: () => player, configurable: true });
+
+  // 채팅 연결 상태 감시: 숲 팝업 채팅은 열리면서 플레이어 쪽에 자신을 등록한다(player.popChat).
+  // 플레이어가 스크린 모드 등으로 채팅을 다른 곳으로 옮기거나 플레이어가 새로 뜨면 그 등록이 바뀌거나 사라진다.
+  // 그러면 이 채팅창은 더 이상 메시지를 받지 못하므로 멀티뷰에 알려 다시 띄우게 한다.
+  // 채팅 메시지·후원·이모티콘은 이 등록을 바꾸지 않으므로 감지하지 않는다.
+  const readRegistration = () => {
+    try {
+      return player.closed ? null : player.popChat || null;
+    } catch {
+      return null;
+    }
+  };
+  let registered = null;
+  let candidate = null;
+  let candidateSince = 0;
+  let reported = false;
+  const watchStartedAt = Date.now();
+  const watchConnection = () => {
+    if (reported) return;
+    const current = readRegistration();
+    if (!registered) {
+      // 등록이 5초 동안 그대로일 때 기준으로 삼는다(채팅이 뜨는 동안 숲이 한 번 다시 등록할 수 있어서).
+      // 30초 안에 자리 잡지 않으면 감시하지 않는다.
+      if (current && current === candidate) {
+        if (Date.now() - candidateSince >= 5000) registered = current;
+      } else {
+        candidate = current;
+        candidateSince = Date.now();
+      }
+      if (!registered && Date.now() - watchStartedAt > 30000) return;
+    } else if (current !== registered) {
+      reported = true;
+      window.parent.postMessage({ source: 'planb-soop-frame', type: 'chat-needs-reopen', reason: 'chat-detached', channelId }, topOrigin);
+      return;
+    }
+    setTimeout(watchConnection, 1500);
+  };
+  setTimeout(watchConnection, 1500);
 })();
