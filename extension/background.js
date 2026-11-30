@@ -325,3 +325,12 @@ chrome.cookies.onChanged.addListener(({ cookie, removed, cause }) => {
     }
   })();
 });
+
+// 툴바의 확장 아이콘을 누르면 PLAN.B 페이지를 새 탭으로 연다(manifest의 homepage_url과 같은 주소).
+chrome.action.onClicked.addListener(async () => {
+  try {
+    await chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url });
+  } catch (error) {
+    console.error('페이지 열기 실패', errorText(error));
+  }
+});
