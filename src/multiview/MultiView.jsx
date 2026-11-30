@@ -194,26 +194,28 @@ function SoopPlayer({ id, name, title, withExtension }) {
 }
 
 // 숲 채팅. 같은 채널의 플레이어가 준비됐다는 신호(playerReady)를 받은 뒤에 만들어야 확장이 opener를 이어 줄 수 있다.
-function SoopChat({ id, stream, playerReady, login, reloadToken }) {
+function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) {
   const name = nameOf(id, stream);
   const src = chatUrl(id, stream?.broadNo);
   const [slow, setSlow] = useState(false);
 
+  // 상태 신호가 아예 안 오면(옛 확장) 안내를 바꾼다. 광고는 길 수 있어 기다리는 동안은 늦다고 하지 않는다.
   useEffect(() => {
     setSlow(false);
-    if (playerReady) return undefined;
+    if (playerReady || playerState) return undefined;
     const timer = setTimeout(() => setSlow(true), 20000);
     return () => clearTimeout(timer);
-  }, [playerReady, reloadToken]);
+  }, [playerReady, playerState, reloadToken]);
 
   const note = text => <p className="p-3 text-[12px] leading-relaxed text-white/50">{text}</p>;
   if (!src) return note(`${name} 방송 정보를 아직 못 받아서 채팅을 열 수 없어요.`);
   if (login === 'none') return note('채팅은 멀티뷰 로그인 도우미 확장이 있어야 보여요.');
   if (!playerReady) {
+    if (playerState === 'ad') return note(`${name} 방송 광고가 끝나면 채팅이 열려요.`);
     return note(
       slow
-        ? '채팅 연결이 늦어지고 있어요. 확장을 0.1.0 이상으로 새로고침한 뒤 위의 "다시 연결"을 눌러 주세요.'
-        : '채팅 연결 중… (플레이어가 준비되면 열려요)'
+        ? '채팅 연결이 늦어지고 있어요. 확장을 0.1.4 이상으로 새로고침한 뒤 위의 "다시 연결"을 눌러 주세요.'
+        : `${name} 방송 불러오는 중… 방송이 나오기 시작하면 채팅이 열려요.`
     );
   }
   return (
@@ -243,7 +245,7 @@ const IconButton = ({ label, onClick, children, disabled = false, pressed }) => 
   </button>
 );
 
-function Tile({ id, index, count, stream, layout, chatMode, isChatTarget, playerReady, login, reloadToken, actions }) {
+function Tile({ id, index, count, stream, layout, chatMode, isChatTarget, playerReady, playerState, login, reloadToken, actions }) {
   const name = nameOf(id, stream);
   return (
     <div className="flex h-full flex-col overflow-hidden rounded-[10px] border border-white/10 bg-[#050505]">
@@ -298,7 +300,14 @@ function Tile({ id, index, count, stream, layout, chatMode, isChatTarget, player
         </div>
         {chatMode === 'each' && (
           <div className="relative w-[clamp(240px,34%,380px)] shrink-0 border-l border-white/10 bg-[#0b0b0b]">
-            <SoopChat id={id} stream={stream} playerReady={playerReady} login={login} reloadToken={reloadToken} />
+            <SoopChat
+              id={id}
+              stream={stream}
+              playerReady={playerReady}
+              playerState={playerState}
+              login={login}
+              reloadToken={reloadToken}
+            />
           </div>
         )}
       </div>
@@ -405,7 +414,8 @@ export default function MultiView() {
   const [login, setLogin] = useState('checking');
   const [connected, setConnected] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
-  const [readyPlayers, setReadyPlayers] = useState(() => new Set()); // 준비 신호를 보낸 플레이어 프레임의 채널
+  const [readyPlayers, setReadyPlayers] = useState(() => new Set()); // 재생이 시작돼 채팅을 열어도 되는 채널
+  const [playerStates, setPlayerStates] = useState({}); // 채널 → loading | ad | playing
   const [announcement, setAnnouncement] = useState('');
   const { streams, loaded, updatedAt } = useLiveStreams();
   const loopback = useLoopbackPermission();
@@ -438,16 +448,22 @@ export default function MultiView() {
   const reconnect = useCallback(async () => {
     await connect();
     setReadyPlayers(new Set()); // 플레이어가 새로 열리므로 준비 신호도 다시 기다린다
+    setPlayerStates({});
     setReloadToken(token => token + 1); // 플레이어·채팅을 새로 열어 새 로그인 상태를 반영
   }, [connect]);
 
-  // 플레이어 프레임의 준비 신호(확장의 soop_frames.js가 보낸다). 받은 뒤에 그 채널의 채팅을 연다.
+  // 플레이어 프레임의 신호(확장의 soop_frames.js가 보낸다).
+  // player-state: 불러오는 중 / 광고 중 / 재생 중, player-ready: 광고·로딩이 끝나 실제 방송이 나오기 시작함 → 그때 채팅을 연다.
   useEffect(() => {
     const onMessage = event => {
       if (event.origin !== SOOP_ORIGIN) return;
       const data = event.data;
-      if (data?.source !== 'planb-soop-frame' || data.type !== 'player-ready' || typeof data.channelId !== 'string') return;
-      setReadyPlayers(current => (current.has(data.channelId) ? current : new Set(current).add(data.channelId)));
+      if (data?.source !== 'planb-soop-frame' || typeof data.channelId !== 'string') return;
+      if (data.type === 'player-state' && ['loading', 'ad', 'playing'].includes(data.state)) {
+        setPlayerStates(current => (current[data.channelId] === data.state ? current : { ...current, [data.channelId]: data.state }));
+      } else if (data.type === 'player-ready') {
+        setReadyPlayers(current => (current.has(data.channelId) ? current : new Set(current).add(data.channelId)));
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -458,6 +474,10 @@ export default function MultiView() {
     setReadyPlayers(current => {
       const kept = [...current].filter(id => slots.includes(id));
       return kept.length === current.size ? current : new Set(kept);
+    });
+    setPlayerStates(current => {
+      const keys = Object.keys(current).filter(id => slots.includes(id));
+      return keys.length === Object.keys(current).length ? current : Object.fromEntries(keys.map(id => [id, current[id]]));
     });
   }, [slots]);
 
@@ -739,6 +759,7 @@ export default function MultiView() {
                   chatMode={chatMode}
                   isChatTarget={activeChat === id}
                   playerReady={readyPlayers.has(id)}
+                  playerState={playerStates[id]}
                   login={login}
                   reloadToken={reloadToken}
                   actions={tileActions}
@@ -774,6 +795,7 @@ export default function MultiView() {
                     id={id}
                     stream={streamsById[id]}
                     playerReady={readyPlayers.has(id)}
+                    playerState={playerStates[id]}
                     login={login}
                     reloadToken={reloadToken}
                   />

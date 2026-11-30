@@ -42,25 +42,47 @@
     `;
     document.documentElement.appendChild(style);
 
-    // 준비되면 한 번 알린다. 숲이 구조를 바꿔 liveView를 못 찾아도 15초 뒤에는 알린다.
-    let sent = false;
-    const notify = () => {
-      if (sent) return;
-      sent = true;
-      window.parent.postMessage({ source: 'planb-soop-frame', type: 'player-ready', channelId }, topOrigin);
-    };
+    // 재생 상태를 멀티뷰에 알린다: loading(불러오는 중) → ad(광고 중) → playing(실제 방송 재생).
+    // 멀티뷰는 playing이 된 뒤(= 광고나 로딩이 끝난 뒤)에 채팅 프레임을 연다.
+    // 판단 기준(2026-11-30 숲 화면에서 확인):
+    //   - 광고 중에는 #da_btn_click("광고 페이지 보기")·#da_btn_skip("초 후 광고 SKIP")이 보인다
+    //   - 실제 방송은 video#livePlayer이고, 불러오는 동안 #player에 buffering_state가 붙는다
+    const post = message => window.parent.postMessage({ source: 'planb-soop-frame', channelId, ...message }, topOrigin);
+    const isShown = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
+    const adShowing = () => isShown(document.getElementById('da_btn_click')) || isShown(document.getElementById('da_btn_skip'));
+
+    let lastState = '';
+    let lastTime = -1;
+    let readySent = false;
     const startedAt = Date.now();
-    const waitForPlayer = () => {
-      const loaded = window.liveView?._isLoaded;
-      if (loaded && typeof loaded.then === 'function') {
-        loaded.then(notify, notify);
-      } else if (Date.now() - startedAt > 15000) {
-        notify();
-      } else {
-        setTimeout(waitForPlayer, 100);
+
+    const check = () => {
+      const liveViewLoaded = !!window.liveView?._isLoaded;
+      const video = document.getElementById('livePlayer');
+      const player = document.getElementById('player');
+      const advancing = !!video && video.currentTime > lastTime && lastTime >= 0;
+      lastTime = video ? video.currentTime : -1;
+
+      let state = 'loading';
+      if (adShowing()) state = 'ad';
+      else if (
+        liveViewLoaded &&
+        video && !video.paused && video.videoWidth > 0 && advancing &&
+        !player?.classList.contains('buffering_state')
+      ) state = 'playing';
+
+      if (state !== lastState) {
+        lastState = state;
+        post({ type: 'player-state', state });
       }
+      // 재생이 시작되면 채팅을 열라고 알린다. 숲 구조가 바뀌어 판단을 못 해도 90초 뒤에는 연다.
+      if (!readySent && (state === 'playing' || Date.now() - startedAt > 90000)) {
+        readySent = true;
+        post({ type: 'player-ready' });
+      }
+      if (!readySent) setTimeout(check, 500);
     };
-    waitForPlayer();
+    check();
     return;
   }
 
