@@ -23,7 +23,12 @@
   const isChat = new URLSearchParams(location.search).get('vtype') === 'chat';
 
   if (!isChat) {
-    // 플레이어 프레임: 준비되면 한 번 알린다. 숲이 구조를 바꿔 liveView를 못 찾아도 15초 뒤에는 알린다.
+    // 플레이어 프레임: 멀티뷰는 방송 페이지에서 플레이어 부분만 잘라 보여 주므로, 페이지가 스크롤돼 어긋나지 않게 막는다.
+    const lock = document.createElement('style');
+    lock.textContent = 'html, body { overflow: hidden !important; }';
+    document.documentElement.appendChild(lock);
+
+    // 준비되면 한 번 알린다. 숲이 구조를 바꿔 liveView를 못 찾아도 15초 뒤에는 알린다.
     let sent = false;
     const notify = () => {
       if (sent) return;
