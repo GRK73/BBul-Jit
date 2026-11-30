@@ -23,11 +23,16 @@
   const isChat = new URLSearchParams(location.search).get('vtype') === 'chat';
 
   if (!isChat) {
-    // 플레이어 프레임: 방송 페이지의 플레이어(#player, 조작 버튼 포함)를 프레임 전체로 키우고 페이지 스크롤을 막는다.
-    // 나머지(헤더·채팅·방송 정보)는 그 아래에 가려진다. 채팅은 멀티뷰가 채팅 프레임으로 따로 붙인다.
+    // 플레이어 프레임: 방송 페이지의 플레이어(#player, 조작 버튼 포함)만 프레임 전체로 보여 주고 나머지(헤더·검색·채팅·방송 정보)는 숨긴다.
+    // 채팅은 멀티뷰가 채팅 프레임으로 따로 붙인다.
+    // - #player의 부모 #player_area가 z-index:101로 고정돼 있어 #player만 올리면 숲 헤더가 위에 남는다 → 부모도 올린다
+    // - 그래도 헤더 검색칸 같은 것이 남아서, 플레이어 밖은 전부 visibility:hidden으로 감춘다(감춘 요소는 클릭도 안 받는다)
     const style = document.createElement('style');
     style.textContent = `
       html, body { overflow: hidden !important; }
+      body * { visibility: hidden !important; }
+      #player, #player * { visibility: visible !important; }
+      #player_area { z-index: 2147483646 !important; }
       #player {
         position: fixed !important;
         inset: 0 !important;
