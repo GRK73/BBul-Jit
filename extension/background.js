@@ -180,7 +180,7 @@ chrome.cookies.onChanged.addListener(({ cookie, removed, cause }) => {
   })();
 });
 
-// 툴바의 확장 아이콘을 누르면 PLAN.B 페이지(manifest의 homepage_url)를 새 탭으로 연다.
+// 툴바의 확장 아이콘을 누르면 PLAN.B 멀티뷰 페이지(manifest의 homepage_url)를 새 탭으로 연다.
 chrome.action.onClicked.addListener(async () => {
   try {
     await chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url });

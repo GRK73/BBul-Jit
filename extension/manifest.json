@@ -3,7 +3,7 @@
   "name": "PLAN.B 멀티뷰 로그인 도우미",
   "version": "1.0.0",
   "description": "PLAN.B 멀티뷰에서 여러 숲(SOOP) 방송을 내 계정으로 로그인한 채 보고, 방송마다 채팅도 함께 볼 수 있게 해 줍니다.",
-  "homepage_url": "https://planb-livecheck.vercel.app/",
+  "homepage_url": "https://planb-livecheck.vercel.app/multiview.html",
   "minimum_chrome_version": "119",
   "icons": {
     "16": "icons/icon-16.png",

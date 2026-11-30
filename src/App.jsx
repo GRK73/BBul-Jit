@@ -571,10 +571,13 @@ const App = () => {
                 All
               </span>
             </button>
-            {/* 멀티뷰는 별도 페이지(multiview.html). 지금 방송 중인 멤버를 최대 4명까지 한 화면에 띄운다. */}
-            <a
-              href="multiview.html"
-              className="hidden h-[52px] w-44 items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:absolute md:left-0 md:top-full md:mt-4 md:flex border border-white/20 bg-white/5 px-4 text-xs font-black uppercase tracking-[0.25em] backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
+            {/* 멀티뷰(multiview.html)는 준비 중이라 버튼은 비활성화해 두고 "제작중"만 보여 준다(눌러도 아무것도 열지 않는다).
+                공개할 때 이 버튼을 다시 <a href="multiview.html">로 바꾼다. */}
+            <button
+              type="button"
+              disabled
+              title="멀티뷰는 제작중이에요"
+              className="hidden h-[52px] w-44 cursor-not-allowed items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:absolute md:left-0 md:top-full md:mt-4 md:flex border border-white/10 bg-white/5 px-4 text-xs font-black tracking-[0.25em] text-white/40 backdrop-blur-md md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
             >
               <span className="grid grid-cols-2 gap-[2px]" aria-hidden="true">
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-current"></span>
@@ -582,8 +585,8 @@ const App = () => {
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-current"></span>
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-current"></span>
               </span>
-              <span>Multi View</span>
-            </a>
+              <span>제작중</span>
+            </button>
             </div>
           </div>
           
