@@ -203,14 +203,43 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) 
         : `${name} 방송 불러오는 중… 방송이 나오기 시작하면 채팅이 열려요.`
     );
   }
+  return <WidthFitFrame key={`chat-${reloadToken}`} title={`${name} 채팅`} src={src} minWidth={SOOP_CHAT_MIN_WIDTH} />;
+}
+
+// 숲 채팅 화면(#chatting_area)은 최소 폭이 400px이라, 채팅 칸이 그보다 좁으면 오른쪽이 잘린다.
+// 그래서 칸 폭에 맞춰(좌우 기준) 통째로 줄여 보여 주고, 줄인 만큼 높이는 늘려서 위아래도 칸을 꽉 채운다.
+const SOOP_CHAT_MIN_WIDTH = 400;
+
+function WidthFitFrame({ title, src, minWidth }) {
+  const boxRef = useRef(null);
+  const [size, setSize] = useState(null);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const measure = () => {
+      if (box.clientWidth && box.clientHeight) setSize({ w: box.clientWidth, h: box.clientHeight });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
+
+  const scale = size ? Math.min(1, size.w / minWidth) : 1;
   return (
-    <iframe
-      key={`chat-${reloadToken}`}
-      title={`${name} 채팅`}
-      src={src}
-      allow={IFRAME_ALLOW}
-      className="mv-fade-in absolute inset-0 h-full w-full border-0"
-    />
+    <div ref={boxRef} className="absolute inset-0 overflow-hidden">
+      <iframe
+        title={title}
+        src={src}
+        allow={IFRAME_ALLOW}
+        className="mv-fade-in absolute left-0 top-0 border-0"
+        style={
+          size
+            ? { width: size.w / scale, height: size.h / scale, scale: String(scale), transformOrigin: '0 0' }
+            : { width: '100%', height: '100%' }
+        }
+      />
+    </div>
   );
 }
 
