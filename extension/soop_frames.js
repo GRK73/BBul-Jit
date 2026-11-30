@@ -23,10 +23,24 @@
   const isChat = new URLSearchParams(location.search).get('vtype') === 'chat';
 
   if (!isChat) {
-    // 플레이어 프레임: 멀티뷰는 방송 페이지에서 플레이어 부분만 잘라 보여 주므로, 페이지가 스크롤돼 어긋나지 않게 막는다.
-    const lock = document.createElement('style');
-    lock.textContent = 'html, body { overflow: hidden !important; }';
-    document.documentElement.appendChild(lock);
+    // 플레이어 프레임: 방송 페이지의 플레이어(#player, 조작 버튼 포함)를 프레임 전체로 키우고 페이지 스크롤을 막는다.
+    // 나머지(헤더·채팅·방송 정보)는 그 아래에 가려진다. 채팅은 멀티뷰가 채팅 프레임으로 따로 붙인다.
+    const style = document.createElement('style');
+    style.textContent = `
+      html, body { overflow: hidden !important; }
+      #player {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        max-width: none !important;
+        max-height: none !important;
+        margin: 0 !important;
+        z-index: 2147483646 !important;
+        background: #000 !important;
+      }
+    `;
+    document.documentElement.appendChild(style);
 
     // 준비되면 한 번 알린다. 숲이 구조를 바꿔 liveView를 못 찾아도 15초 뒤에는 알린다.
     let sent = false;

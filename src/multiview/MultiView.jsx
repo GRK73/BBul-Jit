@@ -25,12 +25,11 @@ const CHAT_MODES = [
 ];
 
 const SOOP_ORIGIN = 'https://play.sooplive.com';
-// 영상은 숲 방송 페이지 전체를 띄우고 플레이어 부분만 잘라 보여 준다.
+// 영상은 숲 방송 페이지를 띄우고, 로그인 도우미 확장(soop_frames.js)이 그 안의 플레이어를 프레임 전체로 키운다.
 // 임베드 플레이어(/embed)는 채팅 팝업에 메시지를 넘겨주지 않아서, 채팅을 붙이려면 방송 페이지여야 한다.
+// 확장이 없으면 방송 페이지가 그대로 작게 보이므로 임베드 플레이어로 대신한다(이때 채팅은 안 된다).
 const pageUrl = id => `${SOOP_ORIGIN}/${encodeURIComponent(id)}`;
-// 방송 페이지를 1920×1080으로 띄웠을 때 플레이어 위치(크롬 157, 2026-11-16 측정). 숲 화면 배치가 바뀌면 다시 재야 한다.
-const SOOP_PAGE = { width: 1920, height: 1080 };
-const PLAYER_REGION = { x: 24, y: 73, w: 1451, h: 817 };
+const embedUrl = id => `${SOOP_ORIGIN}/${encodeURIComponent(id)}/embed`;
 // 숲 채팅 전용 주소. 원래 플레이어 창이 띄우는 팝업이라 window.opener(플레이어)의 liveView에서 채팅을 받는다.
 // iframe에는 opener가 없으므로, 로그인 도우미 확장(soop_frames.js)이 같은 채널의 플레이어 프레임을 opener로 이어 준다.
 const chatUrl = (id, broadNo) =>
@@ -181,57 +180,16 @@ function LoginChip({ state, onRetry }) {
   );
 }
 
-// 숲 방송 페이지를 1920×1080으로 띄운 뒤 플레이어 부분만 칸 크기에 맞춰 보여 준다(비율 유지, 남는 곳은 검게).
-function SoopPlayer({ id, name, title }) {
-  const boxRef = useRef(null);
-  const [fit, setFit] = useState(null);
-  const region = PLAYER_REGION;
-
-  useLayoutEffect(() => {
-    const box = boxRef.current;
-    const measure = () => {
-      const { clientWidth: w, clientHeight: h } = box;
-      if (!w || !h) return;
-      const scale = Math.min(w / region.w, h / region.h);
-      setFit({
-        scale,
-        // 잘라 낼 창(플레이어 크기)을 칸 가운데에 두고, 그 바깥은 감춘다
-        left: (w - region.w * scale) / 2,
-        top: (h - region.h * scale) / 2,
-        width: region.w * scale,
-        height: region.h * scale
-      });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(box);
-    return () => observer.disconnect();
-  }, [region]);
-
+// 숲 플레이어. 확장이 있으면 방송 페이지(확장이 플레이어만 꽉 차게 보이게 함), 없으면 임베드 플레이어.
+function SoopPlayer({ id, name, title, withExtension }) {
   return (
-    <div ref={boxRef} className="absolute inset-0 overflow-hidden bg-black">
-      {/* iframe은 처음부터 만들어 두고(크기 재기 전에도) 위치만 바꾼다 — 다시 불러오지 않게 */}
-      <div
-        className="absolute overflow-hidden"
-        style={fit ? { left: fit.left, top: fit.top, width: fit.width, height: fit.height } : { inset: 0, visibility: 'hidden' }}
-      >
-        <iframe
-          name={name}
-          title={title}
-          src={pageUrl(id)}
-          allow={IFRAME_ALLOW}
-          className="absolute border-0"
-          style={{
-            width: SOOP_PAGE.width,
-            height: SOOP_PAGE.height,
-            left: -region.x * (fit?.scale ?? 1),
-            top: -region.y * (fit?.scale ?? 1),
-            transformOrigin: '0 0',
-            scale: String(fit?.scale ?? 1)
-          }}
-        />
-      </div>
-    </div>
+    <iframe
+      name={name}
+      title={title}
+      src={withExtension ? pageUrl(id) : embedUrl(id)}
+      allow={IFRAME_ALLOW}
+      className="absolute inset-0 h-full w-full border-0 bg-black"
+    />
   );
 }
 
@@ -330,7 +288,13 @@ function Tile({ id, index, count, stream, layout, chatMode, isChatTarget, player
       </div>
       <div className="flex min-h-0 flex-1">
         <div className="relative min-w-0 flex-1 bg-black">
-          <SoopPlayer key={`player-${reloadToken}`} id={id} name={playerFrameName(id)} title={`${name} 방송`} />
+          <SoopPlayer
+            key={`player-${reloadToken}`}
+            id={id}
+            name={playerFrameName(id)}
+            title={`${name} 방송`}
+            withExtension={login !== 'none'}
+          />
         </div>
         {chatMode === 'each' && (
           <div className="relative w-[clamp(240px,34%,380px)] shrink-0 border-l border-white/10 bg-[#0b0b0b]">
