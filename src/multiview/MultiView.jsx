@@ -866,7 +866,8 @@ export default function MultiView() {
       {/* ---- 가운데: 멀티뷰 화면. 플로팅 버튼·목록도 이 안에만 놓여서 채팅창이 열리면 함께 밀린다 ---- */}
       <main className="relative min-w-0 flex-1 p-1.5">
         {/* 왼쪽 끝: 라이브 목록(오른쪽 위 메뉴 버튼으로 함께 열고 닫는다) */}
-        <div className="absolute left-3 top-3 z-40 flex max-h-[calc(100%-1.5rem)] flex-col">
+        {/* 감싸는 상자는 마우스를 통과시킨다(접혀 있을 때 아래 영상의 호버를 막지 않게). 열린 목록만 마우스를 받는다 */}
+        <div className="pointer-events-none absolute left-3 top-3 z-40 flex max-h-[calc(100%-1.5rem)] flex-col">
           <LiveDropdown
             open={menuOpen}
             streams={streams}
@@ -881,7 +882,7 @@ export default function MultiView() {
         </div>
 
         {/* 오른쪽 위: 상시 메뉴 버튼 + 메뉴 */}
-        <div className="mv-float absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
+        <div className="mv-float pointer-events-none absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
           <button
             type="button"
             onClick={() => setMenuOpen(open => !open)}
@@ -889,7 +890,7 @@ export default function MultiView() {
             aria-controls="mv-menu mv-live-list"
             aria-label={menuOpen ? '메뉴와 라이브 목록 닫기' : '메뉴와 라이브 목록 열기'}
             title="메뉴·라이브 목록 (Alt+L)"
-            className="mv-press mv-fab flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/75 shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
+            className="mv-press mv-fab pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/75 shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
           >
             <span className="mv-fab-icon" data-open={menuOpen}>
               <Icon d={menuOpen ? ICONS.close : ICONS.menu} className="h-5 w-5" />

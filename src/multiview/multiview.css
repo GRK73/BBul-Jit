@@ -139,7 +139,7 @@
   transition: opacity 180ms ease-out, scale 260ms cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s linear 260ms;
 }
 .mv-pop[data-open="false"] { opacity: 0; scale: 0.92; visibility: hidden; pointer-events: none; }
-.mv-pop[data-open="true"] { opacity: 1; scale: 1; visibility: visible; transition-delay: 0s; }
+.mv-pop[data-open="true"] { opacity: 1; scale: 1; visibility: visible; transition-delay: 0s; pointer-events: auto; }
 
 /* 메뉴·목록 항목이 위에서부터 차례로 주르륵 나오고, 닫을 때는 아래부터 차례로 들어간다 */
 .mv-stagger > * {
@@ -148,7 +148,12 @@
     translate 280ms cubic-bezier(0.2, 0.9, 0.25, 1),
     visibility 0s linear 280ms;
 }
+/* 메뉴 상자 자체는 마우스를 통과시키고, 펼쳐진 항목만 마우스를 받는다(접힌 메뉴가 아래 영상 호버를 막지 않게) */
+.mv-stagger { pointer-events: none; }
+/* 라이브 목록은 열려 있을 때 목록 전체가 스크롤을 받는다 */
+.mv-pop[data-open="true"] .mv-stagger { pointer-events: auto; }
 .mv-stagger[data-open="true"] > * {
+  pointer-events: auto;
   opacity: 1;
   translate: 0 0;
   visibility: visible;
