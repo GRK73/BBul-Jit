@@ -73,5 +73,7 @@ export function loginStateFromReport(detected, report) {
   if (!detected) return 'none';
   if (!report?.ok) return 'error';
   if (!report.loggedIn) return 'loggedOut';
-  return report.copies?.length ? 'ready' : 'error';
+  // 확장 1.0부터는 복사한 개수(copied)만 알려 준다. 그 전 버전은 사본 목록(copies)을 줬다.
+  const copied = typeof report.copied === 'number' ? report.copied : report.copies?.length;
+  return copied ? 'ready' : 'error';
 }

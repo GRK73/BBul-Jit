@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <title>PLAN.B 멀티뷰 로그인 도우미 개인정보처리방침</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        background: #000;
+        color: #e6e6e6;
+        font: 15px/1.75 'Pretendard', system-ui, sans-serif;
+      }
+      main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+      h1 { font-size: 24px; line-height: 1.4; margin: 0 0 4px; color: #fff; }
+      h2 { font-size: 17px; margin: 36px 0 8px; color: #fff; }
+      p, li { color: #cfcfcf; }
+      ul { padding-left: 20px; }
+      code { font-size: 13px; background: #161616; padding: 1px 6px; border-radius: 6px; }
+      .meta { color: #8a8a8a; font-size: 13px; margin-bottom: 28px; }
+      a { color: #fff; }
+      hr { border: 0; border-top: 1px solid #222; margin: 40px 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>PLAN.B 멀티뷰 로그인 도우미 개인정보처리방침</h1>
+      <p class="meta">최종 수정일: 2026년 12월 1일</p>
+
+      <p>
+        PLAN.B 멀티뷰 로그인 도우미(이하 "확장 프로그램")는 PLAN.B 멀티뷰 페이지(<a href="https://planb-livecheck.vercel.app/multiview.html">planb-livecheck.vercel.app</a>)에서
+        여러 숲(SOOP) 방송을 이용자의 숲 계정으로 로그인한 상태로 보고, 각 방송의 채팅을 함께 볼 수 있게 해 주는 비공식 도구입니다.
+        이 문서는 확장 프로그램이 어떤 정보를 어떻게 다루는지 설명합니다.
+      </p>
+
+      <h2>1. 다루는 정보</h2>
+      <ul>
+        <li>
+          <strong>숲 로그인 쿠키</strong>: 이용자가 숲(sooplive.com)에 로그인할 때 브라우저에 저장된 쿠키 가운데
+          <code>AuthTicket</code>, <code>UserTicket</code>, <code>BbsTicket</code>, <code>sck_session_key</code>, <code>RDB</code>, <code>isBbs</code>.
+          멀티뷰 안의 숲 플레이어와 채팅이 이용자의 로그인·본인확인 상태를 알아보는 데 필요합니다.
+        </li>
+        <li>
+          <strong>멀티뷰 사이트 주소</strong>: 위 쿠키의 복사본을 만들어 준 멀티뷰 사이트 주소(브라우저를 닫으면 지워집니다).
+        </li>
+      </ul>
+      <p>그 밖의 개인정보, 방문 기록, 채팅 내용, 시청 기록은 수집하지 않습니다.</p>
+
+      <h2>2. 이용 방법</h2>
+      <ul>
+        <li>
+          확장 프로그램은 위 숲 쿠키를 읽어, <strong>PLAN.B 멀티뷰 사이트 안에서만 쓰이는 분할 쿠키(CHIPS)</strong>로 같은 브라우저 안에 복사합니다.
+          이 복사본은 멀티뷰 페이지 안에 띄운 숲 화면에만 전달되며, 다른 사이트에는 전달되지 않습니다.
+        </li>
+        <li>이용자가 숲에서 다시 로그인하거나 로그아웃하면 복사본도 함께 바뀌거나 지워집니다.</li>
+        <li>
+          멀티뷰 페이지에는 로그인되어 있는지 여부와 복사한 쿠키의 개수만 알려 주며, 쿠키의 값은 페이지에 넘기지 않습니다.
+        </li>
+        <li>
+          멀티뷰 안의 숲 화면에서 플레이어만 보이도록 화면을 정리하고, 채팅이 같은 방송의 플레이어와 연결되도록 이어 주며,
+          단축키·재생 상태를 멀티뷰 페이지에 전달합니다. 이 동작은 멀티뷰 페이지 안에 띄운 숲 화면에서만 일어납니다.
+        </li>
+      </ul>
+
+      <h2>3. 저장 위치와 전송</h2>
+      <p>
+        모든 처리는 이용자의 브라우저 안에서만 이루어집니다. 확장 프로그램은 쿠키나 그 밖의 정보를 확장 프로그램 개발자나 다른 서버로 보내지 않으며,
+        분석 도구나 광고 도구를 쓰지 않습니다. 복사한 쿠키는 원래의 숲 쿠키처럼 숲(SOOP) 서버로만 전송됩니다.
+      </p>
+
+      <h2>4. 제3자 제공</h2>
+      <p>확장 프로그램은 어떤 정보도 판매하거나 제3자에게 제공하지 않습니다.</p>
+
+      <h2>5. 보관 기간과 삭제</h2>
+      <ul>
+        <li>복사한 쿠키는 원래 숲 쿠키와 같은 기간 동안만 유지됩니다(원래 쿠키가 브라우저를 닫을 때 지워지면 복사본도 함께 지워집니다).</li>
+        <li>숲에서 로그아웃하면 복사본도 지워집니다.</li>
+        <li>확장 프로그램을 삭제하거나, 브라우저 설정에서 사이트 데이터를 지우면 남아 있는 복사본도 지울 수 있습니다.</li>
+      </ul>
+
+      <h2>6. 방침의 변경</h2>
+      <p>정보를 다루는 방식이 바뀌면 이 문서를 고치고 위의 최종 수정일을 바꿉니다.</p>
+
+      <h2>7. 문의</h2>
+      <p>
+        개인정보와 관련한 문의는 <a href="https://github.com/GRK73/BBul-Jit/issues">GitHub 이슈</a>로 남겨 주세요.
+      </p>
+
+      <hr />
+      <p class="meta">
+        이 확장 프로그램은 숲(SOOP)과 관련이 없는 비공식 도구입니다. 숲(SOOP)은 SOOP Co., Ltd.의 상표입니다.
+      </p>
+    </main>
+  </body>
+</html>

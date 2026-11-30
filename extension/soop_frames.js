@@ -10,11 +10,7 @@
 (() => {
   // 멀티뷰 페이지 바로 아래의 iframe일 때만 동작한다(숲 사이트를 그냥 볼 때는 아무것도 안 한다).
   if (window.top === window || window.parent !== window.top) return;
-  const ALLOWED_TOP = [
-    /^https:\/\/planb-livecheck\.vercel\.app$/,
-    /^https:\/\/b-bul-jit-git-claude-keen-gauss-8bjip4-grks-projects-0da57458\.vercel\.app$/,
-    /^http:\/\/localhost(:\d+)?$/
-  ];
+  const ALLOWED_TOP = [/^https:\/\/planb-livecheck\.vercel\.app$/];
   const topOrigin = location.ancestorOrigins?.[0];
   if (!topOrigin || !ALLOWED_TOP.some(re => re.test(topOrigin))) return;
 

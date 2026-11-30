@@ -1,12 +1,21 @@
 {
   "manifest_version": 3,
-  "name": "PLAN.B 멀티뷰 로그인 도우미 (시험판)",
-  "version": "0.2.1",
-  "description": "PLAN.B 멀티뷰 페이지 안의 숲 플레이어에서만 로그인 상태를 쓰도록 로그인 쿠키를 분할 쿠키로 복사합니다.",
-  "homepage_url": "https://b-bul-jit-git-claude-keen-gauss-8bjip4-grks-projects-0da57458.vercel.app/",
+  "name": "PLAN.B 멀티뷰 로그인 도우미",
+  "version": "1.0.0",
+  "description": "PLAN.B 멀티뷰에서 여러 숲(SOOP) 방송을 내 계정으로 로그인한 채 보고, 방송마다 채팅도 함께 볼 수 있게 해 줍니다.",
+  "homepage_url": "https://planb-livecheck.vercel.app/",
   "minimum_chrome_version": "119",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "action": {
-    "default_title": "PLAN.B 멀티뷰 열기"
+    "default_title": "PLAN.B 멀티뷰 열기",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "permissions": ["cookies", "storage"],
   "host_permissions": [
@@ -18,11 +27,7 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "https://planb-livecheck.vercel.app/*",
-        "https://b-bul-jit-git-claude-keen-gauss-8bjip4-grks-projects-0da57458.vercel.app/*",
-        "http://localhost/*"
-      ],
+      "matches": ["https://planb-livecheck.vercel.app/*"],
       "js": ["sites.js", "bridge.js"],
       "run_at": "document_start",
       "all_frames": false
