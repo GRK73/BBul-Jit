@@ -177,7 +177,7 @@ function SoopPlayer({ id, name, title, withExtension }) {
 }
 
 // 숲 채팅. 같은 채널의 플레이어가 광고·로딩을 끝내고 방송을 내보내기 시작한 뒤(playerReady)에 만든다.
-function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) {
+function SoopChat({ id, stream, playerReady, playerState, login, reloadToken, reopenToken = 0 }) {
   const name = nameOf(id, stream);
   const src = chatUrl(id, stream?.broadNo);
   const [slow, setSlow] = useState(false);
@@ -203,7 +203,8 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) 
         : `${name} 방송 불러오는 중… 방송이 나오기 시작하면 채팅이 열려요.`
     );
   }
-  return <WidthFitFrame key={`chat-${reloadToken}`} chatId={id} title={`${name} 채팅`} src={src} minWidth={SOOP_CHAT_MIN_WIDTH} />;
+  // reopenToken이 바뀌면(본인확인 안내가 떠서 다시 띄울 때) 프레임을 새로 만든다
+  return <WidthFitFrame key={`chat-${reloadToken}-${reopenToken}`} chatId={id} title={`${name} 채팅`} src={src} minWidth={SOOP_CHAT_MIN_WIDTH} />;
 }
 
 // 숲 채팅 화면(#chatting_area)은 최소 폭이 400px이라, 채팅 칸이 그보다 좁으면 오른쪽이 잘린다.
@@ -679,11 +680,28 @@ export default function MultiView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleShortcut]);
 
+  // ---- 채팅 다시 띄우기 ----
+  // 채팅에 "본인확인이 필요합니다."가 뜨면(확장이 알려 줌) 로그인 쿠키를 다시 복사한 뒤 그 채팅 프레임을 새로 만든다.
+  // 정말 본인확인이 안 된 계정이면 끝없이 반복하지 않도록 채널마다 2분 안에 3번까지만 한다.
+  const [chatReopen, setChatReopen] = useState({}); // 채널 → 다시 띄운 횟수(채팅 프레임 key에 쓴다)
+  const reopenHistoryRef = useRef(new Map());
+  const reopenChat = useCallback(async id => {
+    const recent = (reopenHistoryRef.current.get(id) || []).filter(t => Date.now() - t < 2 * 60 * 1000);
+    if (recent.length >= 3) return;
+    reopenHistoryRef.current.set(id, [...recent, Date.now()]);
+    await bridgeRef.current.sync(); // 쿠키 사본(본인확인 쿠키 포함)을 새로 만든다
+    await new Promise(resolve => setTimeout(resolve, 600 * (recent.length + 1)));
+    setChatReopen(current => ({ ...current, [id]: (current[id] || 0) + 1 }));
+    say(`${nameOf(id)} 채팅을 다시 띄웠어요.`);
+  }, []);
+
   // ---- 숲 프레임에서 오는 신호(확장의 soop_frames.js) ----
   // player-state: 불러오는 중 / 광고 중 / 재생 중, player-ready: 광고·로딩이 끝나 방송이 나오기 시작함 → 그때 채팅을 연다.
-  // shortcut: 영상·채팅 프레임 안에서 누른 단축키
+  // shortcut: 영상·채팅 프레임 안에서 누른 단축키, chat-needs-reopen: 채팅에 본인확인 안내가 떠서 다시 띄워야 함
   const handleShortcutRef = useRef(handleShortcut);
   handleShortcutRef.current = handleShortcut;
+  const reopenChatRef = useRef(reopenChat);
+  reopenChatRef.current = reopenChat;
   useEffect(() => {
     const onMessage = event => {
       if (event.origin !== SOOP_ORIGIN) return;
@@ -698,6 +716,8 @@ export default function MultiView() {
         setPlayerStates(current => (current[data.channelId] === data.state ? current : { ...current, [data.channelId]: data.state }));
       } else if (data.type === 'player-ready') {
         setReadyPlayers(current => (current.has(data.channelId) ? current : new Set(current).add(data.channelId)));
+      } else if (data.type === 'chat-needs-reopen') {
+        reopenChatRef.current(data.channelId);
       }
     };
     window.addEventListener('message', onMessage);
@@ -983,6 +1003,7 @@ export default function MultiView() {
                   playerState={playerStates[id]}
                   login={login}
                   reloadToken={reloadToken}
+                  reopenToken={chatReopen[id] || 0}
                 />
               </div>
             ))}

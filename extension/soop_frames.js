@@ -36,6 +36,27 @@
     true
   );
 
+  // 채팅 프레임: "본인확인이 필요합니다."가 뜨면 멀티뷰에 알린다. 멀티뷰가 쿠키를 다시 복사하고 이 채팅을 새로 띄운다.
+  // 숲 채팅은 isBbs 쿠키로 본인확인 여부를 보는데, 프레임이 뜨는 순간 그 값을 못 읽으면 이 안내가 뜬다.
+  if (isChat) {
+    const needsVerification = () => {
+      const area = document.getElementById('chat_write') || document.getElementById('write_area');
+      if (!area) return false;
+      const input = document.getElementById('write_area');
+      const text = `${area.innerText || ''} ${input?.getAttribute('placeholder') || ''}`;
+      return text.includes('본인확인이 필요');
+    };
+    let reported = false;
+    const check = () => {
+      if (reported || !needsVerification()) return;
+      reported = true;
+      window.parent.postMessage({ source: 'planb-soop-frame', type: 'chat-needs-reopen', reason: 'verification', channelId }, topOrigin);
+    };
+    // 채팅이 뜬 뒤 1분 동안만 살핀다(입력칸 안내는 입장 직후에 정해진다)
+    const watcher = setInterval(check, 700);
+    setTimeout(() => clearInterval(watcher), 60000);
+  }
+
   // 채팅 프레임: 멀티뷰가 단축키로 이 채팅을 고르면 입력칸(#write_area)에 바로 커서를 둔다.
   // 멀티뷰(다른 출처)는 프레임 안의 입력칸을 직접 고를 수 없어서, 메시지를 받아 여기서 포커스한다.
   if (isChat) {
