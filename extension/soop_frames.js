@@ -22,6 +22,20 @@
   if (!channelId) return;
   const isChat = new URLSearchParams(location.search).get('vtype') === 'chat';
 
+  // 멀티뷰 단축키(Alt+1~4, Alt+Q, Alt+C, Alt+L)는 포커스가 이 프레임 안에 있어도 멀티뷰로 넘겨준다.
+  // 프레임 안에서 누른 키는 바깥 페이지가 받지 못하기 때문이다. 이 키들만 넘기고, 나머지 키는 숲이 그대로 쓴다.
+  const SHORTCUT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyC', 'KeyL'];
+  window.addEventListener(
+    'keydown',
+    event => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || !SHORTCUT_CODES.includes(event.code)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      window.parent.postMessage({ source: 'planb-soop-frame', type: 'shortcut', code: event.code, channelId }, topOrigin);
+    },
+    true
+  );
+
   if (!isChat) {
     // 플레이어 프레임: 방송 페이지의 플레이어(#player, 조작 버튼 포함)만 프레임 전체로 보여 주고 나머지(헤더·검색·채팅·방송 정보)는 숨긴다.
     // 채팅은 멀티뷰가 채팅 프레임으로 따로 붙인다.

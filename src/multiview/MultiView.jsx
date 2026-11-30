@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { MEMBERS } from '../../lib/roster';
 import { isChzzkId, liveUrl } from '../../lib/platform';
 import { createExtensionBridge, loginStateFromReport } from './extension';
@@ -18,14 +18,17 @@ const LAYOUTS = [
   { key: 'row', label: '가로 한 줄' }
 ];
 
-const CHAT_MODES = [
-  { key: 'single', label: '오른쪽 하나' },
-  { key: 'each', label: '영상마다' },
-  { key: 'off', label: '끄기' }
+// 단축키. 영상·채팅 iframe 안에 포커스가 있을 때는 확장(soop_frames.js)이 같은 키를 멀티뷰로 넘겨준다.
+const SHORTCUTS = [
+  { keys: 'Alt + 1~4', text: '그 칸 방송의 채팅 보기' },
+  { keys: 'Alt + Q', text: '다음 채팅으로' },
+  { keys: 'Alt + C', text: '채팅 켜기 / 끄기' },
+  { keys: 'Alt + L', text: '라이브 목록 열기 / 닫기' }
 ];
+const SHORTCUT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyC', 'KeyL'];
 
 const SOOP_ORIGIN = 'https://play.sooplive.com';
-// 영상은 숲 방송 페이지를 띄우고, 로그인 도우미 확장(soop_frames.js)이 그 안의 플레이어를 프레임 전체로 키운다.
+// 영상은 숲 방송 페이지를 띄우고, 로그인 도우미 확장(soop_frames.js)이 그 안의 플레이어만 프레임 전체로 보이게 한다.
 // 임베드 플레이어(/embed)는 채팅 팝업에 메시지를 넘겨주지 않아서, 채팅을 붙이려면 방송 페이지여야 한다.
 // 확장이 없으면 방송 페이지가 그대로 작게 보이므로 임베드 플레이어로 대신한다(이때 채팅은 안 된다).
 const pageUrl = id => `${SOOP_ORIGIN}/${encodeURIComponent(id)}`;
@@ -38,6 +41,16 @@ const chatUrl = (id, broadNo) =>
 const playerFrameName = id => `planb-soop-${id}`;
 const nameOf = (id, stream) => MEMBERS[id]?.name || stream?.nick || id;
 const canEmbed = id => SOOP_ID.test(id) && !isChzzkId(id);
+
+// 화면 변화(칸 추가·삭제·이동, 배치 변경, 채팅 켜고 끄기)를 View Transition으로 부드럽게 보여 준다.
+// 칸 요소의 순서는 useLayoutEffect가 맞추므로, 그것까지 끝난 뒤의 화면을 찍도록 flushSync로 바로 그린다.
+function withTransition(update) {
+  if (typeof document.startViewTransition !== 'function') {
+    update();
+    return;
+  }
+  document.startViewTransition(() => flushSync(update));
+}
 
 function readPrefs() {
   try {
@@ -52,8 +65,9 @@ function readInitialState() {
   const prefs = readPrefs();
   const ids = [...new Set((params.get('ids') || '').split(',').map(s => s.trim()).filter(canEmbed))].slice(0, MAX_SLOTS);
   const layout = [params.get('layout'), prefs.layout].find(v => LAYOUTS.some(l => l.key === v)) || 'grid';
-  const chat = [params.get('chat'), prefs.chat].find(v => CHAT_MODES.some(c => c.key === v)) || 'single';
-  return { ids, layout, chat, chatId: params.get('chatId') || '' };
+  // 예전 주소의 chat=each(영상마다)는 오른쪽 채팅으로 바꿔 연다
+  const chat = [params.get('chat'), prefs.chat].find(v => ['single', 'off', 'each'].includes(v)) || 'single';
+  return { ids, layout, chatOn: chat !== 'off', chatId: params.get('chatId') || '' };
 }
 
 // 지금 방송 상태. 메인 페이지와 같은 /api/status를 1분마다(탭이 보일 때만) 받는다.
@@ -111,6 +125,8 @@ function useLoopbackPermission() {
   return state;
 }
 
+// ---------- 아이콘 ----------
+
 const LayoutIcon = ({ kind }) => {
   const box = (x, y, w, h, key) => <rect key={key} x={x} y={y} width={w} height={h} rx="1" fill="currentColor" />;
   const shapes = {
@@ -126,59 +142,26 @@ const LayoutIcon = ({ kind }) => {
   );
 };
 
-function Segmented({ label, options, value, onChange, withIcons = false }) {
-  return (
-    <div role="group" aria-label={label} className="flex items-center overflow-hidden rounded-lg border border-white/15">
-      {options.map(option => (
-        <button
-          key={option.key}
-          type="button"
-          aria-pressed={value === option.key}
-          title={option.label}
-          onClick={() => onChange(option.key)}
-          className={`flex h-8 items-center gap-1.5 px-2.5 text-[12px] font-bold transition-colors ${
-            value === option.key ? 'bg-white text-black' : 'text-white/60 hover:bg-white/10 hover:text-white'
-          }`}
-        >
-          {withIcons && <LayoutIcon kind={option.key} />}
-          <span className={withIcons ? 'hidden xl:inline' : ''}>{option.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+const Icon = ({ d, className = 'h-4 w-4' }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+const ICONS = {
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
+  chat: 'M21 12a8 8 0 0 1-11.8 7L4 20l1.1-4.4A8 8 0 1 1 21 12z',
+  home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10',
+  chevron: 'M6 9l6 6 6-6',
+  left: 'M15 18l-6-6 6-6',
+  right: 'M9 18l6-6-6-6',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7'
+};
 
-function LoginChip({ state, onRetry }) {
-  const chip = (cls, text, title) => (
-    <span title={title} className={`rounded-full px-2.5 py-1 text-[11px] font-black ${cls}`}>
-      {text}
-    </span>
-  );
-  if (state === 'checking') return chip('bg-white/10 text-white/60', '로그인 확인 중…');
-  if (state === 'ready') return chip('bg-emerald-900/70 text-emerald-300', '숲 로그인 연결됨', '멀티뷰 안의 숲 플레이어가 내 계정으로 로그인돼 있어요.');
-  if (state === 'none')
-    return chip('bg-white/10 text-white/60', '비로그인 시청', '멀티뷰 로그인 도우미 확장을 설치하면 로그인 상태로 볼 수 있어요.');
-  return (
-    <span className="flex items-center gap-1.5">
-      {state === 'loggedOut'
-        ? chip('bg-amber-900/70 text-amber-200', '숲 로그인 필요', '숲(sooplive.com)에 로그인한 뒤 다시 연결을 눌러 주세요.')
-        : chip('bg-red-900/70 text-red-200', '로그인 연결 오류')}
-      {state === 'loggedOut' && (
-        <a
-          href="https://www.sooplive.com/"
-          target="_blank"
-          rel="noreferrer"
-          className="text-[11px] font-bold text-white/70 underline underline-offset-2 hover:text-white"
-        >
-          숲 열기
-        </a>
-      )}
-      <button type="button" onClick={onRetry} className="text-[11px] font-bold text-white/70 underline underline-offset-2 hover:text-white">
-        다시 연결
-      </button>
-    </span>
-  );
-}
+// ---------- 숲 플레이어 / 채팅 ----------
 
 // 숲 플레이어. 확장이 있으면 방송 페이지(확장이 플레이어만 꽉 차게 보이게 함), 없으면 임베드 플레이어.
 function SoopPlayer({ id, name, title, withExtension }) {
@@ -193,7 +176,7 @@ function SoopPlayer({ id, name, title, withExtension }) {
   );
 }
 
-// 숲 채팅. 같은 채널의 플레이어가 준비됐다는 신호(playerReady)를 받은 뒤에 만들어야 확장이 opener를 이어 줄 수 있다.
+// 숲 채팅. 같은 채널의 플레이어가 광고·로딩을 끝내고 방송을 내보내기 시작한 뒤(playerReady)에 만든다.
 function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) {
   const name = nameOf(id, stream);
   const src = chatUrl(id, stream?.broadNo);
@@ -207,14 +190,16 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) 
     return () => clearTimeout(timer);
   }, [playerReady, playerState, reloadToken]);
 
-  const note = text => <p className="p-3 text-[12px] leading-relaxed text-white/50">{text}</p>;
+  const note = text => (
+    <div className="flex h-full items-center justify-center p-6 text-center text-[12px] leading-relaxed text-white/50">{text}</div>
+  );
   if (!src) return note(`${name} 방송 정보를 아직 못 받아서 채팅을 열 수 없어요.`);
   if (login === 'none') return note('채팅은 멀티뷰 로그인 도우미 확장이 있어야 보여요.');
   if (!playerReady) {
     if (playerState === 'ad') return note(`${name} 방송 광고가 끝나면 채팅이 열려요.`);
     return note(
       slow
-        ? '채팅 연결이 늦어지고 있어요. 확장을 0.1.4 이상으로 새로고침한 뒤 위의 "다시 연결"을 눌러 주세요.'
+        ? '채팅 연결이 늦어지고 있어요. 확장을 새로고침한 뒤 메뉴의 "다시 연결"을 눌러 주세요.'
         : `${name} 방송 불러오는 중… 방송이 나오기 시작하면 채팅이 열려요.`
     );
   }
@@ -224,12 +209,14 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken }) 
       title={`${name} 채팅`}
       src={src}
       allow={IFRAME_ALLOW}
-      className="absolute inset-0 h-full w-full border-0"
+      className="mv-fade-in absolute inset-0 h-full w-full border-0"
     />
   );
 }
 
-const IconButton = ({ label, onClick, children, disabled = false, pressed }) => (
+// ---------- 칸 ----------
+
+const TileButton = ({ label, onClick, children, disabled = false, pressed }) => (
   <button
     type="button"
     title={label}
@@ -237,161 +224,135 @@ const IconButton = ({ label, onClick, children, disabled = false, pressed }) => 
     aria-pressed={pressed}
     disabled={disabled}
     onClick={onClick}
-    className={`flex h-6 min-w-6 items-center justify-center rounded px-1.5 text-[11px] font-bold transition-colors disabled:opacity-25 ${
-      pressed ? 'bg-white text-black' : 'text-white/70 hover:bg-white/15 hover:text-white'
+    className={`mv-press flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[11px] font-bold transition-colors disabled:opacity-30 ${
+      pressed ? 'bg-white text-black' : 'text-white/80 hover:bg-white/20 hover:text-white'
     }`}
   >
     {children}
   </button>
 );
 
-function Tile({ id, index, count, stream, layout, chatMode, isChatTarget, playerReady, playerState, login, reloadToken, actions }) {
+function Tile({ id, index, count, stream, layout, chatOn, isChatTarget, login, reloadToken, actions }) {
   const name = nameOf(id, stream);
   return (
-    <div className="flex h-full flex-col overflow-hidden rounded-[10px] border border-white/10 bg-[#050505]">
-      <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-white/10 bg-black px-1.5 text-[12px]">
+    <div className="relative h-full overflow-hidden rounded-[12px] bg-black ring-1 ring-white/10">
+      <SoopPlayer key={`player-${reloadToken}`} id={id} name={playerFrameName(id)} title={`${name} 방송`} withExtension={login !== 'none'} />
+
+      {/* 칸 위 플로팅 버튼: 마우스를 올리거나 키보드로 들어오면 나타난다 */}
+      <div className="mv-tile-bar absolute right-2 top-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-0.5 rounded-full border border-white/15 bg-black/70 p-0.5 pl-1 text-[12px] shadow-lg backdrop-blur-md">
         <span
           draggable
           onDragStart={event => actions.dragStart(event, { kind: 'tile', id })}
           onDragEnd={actions.dragEnd}
           title="끌어서 다른 칸과 자리 바꾸기"
-          className="cursor-grab select-none rounded px-1 text-white/50 hover:bg-white/10 hover:text-white active:cursor-grabbing"
+          className="flex h-7 w-6 cursor-grab items-center justify-center rounded-full text-white/60 hover:text-white active:cursor-grabbing"
           aria-hidden="true"
         >
-          ⠿
+          <Icon d={ICONS.grip} className="h-3.5 w-3.5" />
         </span>
-        <span className="font-black text-white/40">{index + 1}</span>
-        <span className="truncate font-bold">{name}</span>
-        {stream && !stream.isLive && <span className="text-[10px] font-black tracking-widest text-white/40">OFFLINE</span>}
-        {typeof stream?.viewer === 'number' && (
-          <span className="shrink-0 text-[11px] text-white/45">{stream.viewer.toLocaleString()}명</span>
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-0.5">
-          <IconButton label={`${name} 앞 칸으로`} disabled={index === 0} onClick={() => actions.move(id, -1)}>
-            ←
-          </IconButton>
-          <IconButton label={`${name} 뒤 칸으로`} disabled={index === count - 1} onClick={() => actions.move(id, 1)}>
-            →
-          </IconButton>
-          {layout !== 'grid' && layout !== 'row' && index > 0 && (
-            <IconButton label={`${name} 큰 화면으로`} onClick={() => actions.makeMain(id)}>
-              크게
-            </IconButton>
-          )}
-          {chatMode === 'single' && (
-            <IconButton label={`${name} 채팅 보기`} pressed={isChatTarget} onClick={() => actions.showChat(id)}>
-              채팅
-            </IconButton>
-          )}
-          <IconButton label={`${name} 닫기`} onClick={() => actions.remove(id)}>
-            ✕
-          </IconButton>
+        <span className="flex min-w-0 items-center gap-1.5 px-1">
+          <span className="font-black text-white/40">{index + 1}</span>
+          <span className="truncate font-bold">{name}</span>
+          {typeof stream?.viewer === 'number' && <span className="shrink-0 text-[11px] text-white/50">{stream.viewer.toLocaleString()}명</span>}
+          {stream && !stream.isLive && <span className="shrink-0 text-[10px] font-black tracking-widest text-white/40">OFFLINE</span>}
         </span>
-      </div>
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 bg-black">
-          <SoopPlayer
-            key={`player-${reloadToken}`}
-            id={id}
-            name={playerFrameName(id)}
-            title={`${name} 방송`}
-            withExtension={login !== 'none'}
-          />
-        </div>
-        {chatMode === 'each' && (
-          <div className="relative w-[clamp(240px,34%,380px)] shrink-0 border-l border-white/10 bg-[#0b0b0b]">
-            <SoopChat
-              id={id}
-              stream={stream}
-              playerReady={playerReady}
-              playerState={playerState}
-              login={login}
-              reloadToken={reloadToken}
-            />
-          </div>
+        <TileButton label={`${name} 앞 칸으로`} disabled={index === 0} onClick={() => actions.move(id, -1)}>
+          <Icon d={ICONS.left} className="h-3.5 w-3.5" />
+        </TileButton>
+        <TileButton label={`${name} 뒤 칸으로`} disabled={index === count - 1} onClick={() => actions.move(id, 1)}>
+          <Icon d={ICONS.right} className="h-3.5 w-3.5" />
+        </TileButton>
+        {(layout === 'focus' || layout === 'side') && index > 0 && (
+          <TileButton label={`${name} 큰 화면으로`} onClick={() => actions.makeMain(id)}>
+            <Icon d={ICONS.expand} className="h-3.5 w-3.5" />
+          </TileButton>
         )}
+        <TileButton label={`${name} 채팅 보기 (Alt+${index + 1})`} pressed={chatOn && isChatTarget} onClick={() => actions.showChat(id)}>
+          <Icon d={ICONS.chat} className="h-3.5 w-3.5" />
+        </TileButton>
+        <TileButton label={`${name} 닫기`} onClick={() => actions.remove(id)}>
+          <Icon d={ICONS.close} className="h-3.5 w-3.5" />
+        </TileButton>
       </div>
     </div>
   );
 }
 
-function LiveList({ streams, loaded, updatedAt, slots, onAdd, onRemove, dragStart, dragEnd }) {
+// ---------- 플로팅: 라이브 목록 드롭다운 ----------
+
+function LiveDropdown({ open, streams, loaded, updatedAt, slots, onAdd, onRemove, dragStart, dragEnd }) {
   const live = streams
     .filter(s => s.isLive && MEMBERS[s.id])
     .sort((a, b) => MEMBERS[a.id].order - MEMBERS[b.id].order);
   const full = slots.length >= MAX_SLOTS;
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-baseline justify-between px-3 pb-2 pt-3">
-        <h2 className="text-[11px] font-black uppercase tracking-[0.3em] text-white/60">Live Now</h2>
-        <span className="text-[11px] text-white/40">{live.length}명</span>
+    <div
+      id="mv-live-list"
+      data-open={open}
+      inert={open ? undefined : ''}
+      aria-label="지금 방송 중인 멤버"
+      className="mv-pop mv-panel w-[300px] max-w-[calc(100vw-1.5rem)]"
+    >
+      <div className="flex items-baseline justify-between px-3 pb-1 pt-3">
+        <h2 className="text-[11px] font-black uppercase tracking-[0.3em] text-white/70">Live Now</h2>
+        <span className="text-[11px] text-white/40">
+          {slots.length}/{MAX_SLOTS} 보는 중
+        </span>
       </div>
-      <p className="px-3 pb-2 text-[11px] leading-snug text-white/40">가운데로 끌어다 놓거나 + 를 눌러 추가 (최대 {MAX_SLOTS}개)</p>
-      {!loaded && <p className="px-3 text-[12px] text-white/50">불러오는 중…</p>}
-      {loaded && live.length === 0 && <p className="px-3 text-[12px] text-white/50">지금 방송 중인 멤버가 없어요.</p>}
-      <ul className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-2 pb-3">
-        {live.map(stream => {
+      <p className="px-3 pb-2 text-[11px] leading-snug text-white/45">눌러서 추가하거나, 화면으로 끌어다 놓으세요.</p>
+      {!loaded && <p className="px-3 pb-3 text-[12px] text-white/50">불러오는 중…</p>}
+      {loaded && live.length === 0 && <p className="px-3 pb-3 text-[12px] text-white/50">지금 방송 중인 멤버가 없어요.</p>}
+      <ul className="mv-stagger max-h-[calc(100vh-9rem)] space-y-1 overflow-y-auto px-2 pb-2" data-open={open}>
+        {live.map((stream, i) => {
           const member = MEMBERS[stream.id];
           const embeddable = canEmbed(stream.id);
           const inView = slots.includes(stream.id);
+          const content = (
+            <>
+              <span className="relative aspect-video w-20 shrink-0 overflow-hidden rounded-md bg-white/5">
+                {stream.thumb && (
+                  <img src={`${stream.thumb}?t=${updatedAt}`} alt="" draggable={false} loading="lazy" className="h-full w-full object-cover" />
+                )}
+                {typeof stream.viewer === 'number' && (
+                  <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[10px] font-bold">
+                    <span className="mr-0.5 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" aria-hidden="true"></span>
+                    {stream.viewer.toLocaleString()}
+                  </span>
+                )}
+              </span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="flex items-center gap-1 text-[13px] font-black">
+                  <span className="truncate">{member.name}</span>
+                  {inView && <span className="shrink-0 rounded bg-white px-1 text-[9px] font-black text-black">보는 중</span>}
+                </span>
+                <span className="line-clamp-2 text-[11px] leading-snug text-white/50">{stream.title}</span>
+                {!embeddable && <span className="block text-[10px] text-white/40">치지직은 새 탭으로 열려요</span>}
+              </span>
+            </>
+          );
+          const cls = `mv-press flex w-full items-center gap-2 rounded-xl border p-1.5 transition-colors ${
+            inView ? 'border-white/50 bg-white/10' : 'border-transparent hover:border-white/20 hover:bg-white/[0.06]'
+          }`;
           return (
-            <li key={stream.id} className="flex items-stretch gap-1">
-              <div
-                draggable={embeddable}
-                onDragStart={event => dragStart(event, { kind: 'list', id: stream.id })}
-                onDragEnd={dragEnd}
-                className={`flex min-w-0 flex-1 gap-2 rounded-lg border p-1.5 transition-colors ${
-                  inView ? 'border-white/50 bg-white/10' : 'border-white/10 bg-white/[0.03] hover:border-white/30'
-                } ${embeddable ? 'cursor-grab active:cursor-grabbing' : 'opacity-60'}`}
-              >
-                <div className="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-white/5">
-                  {stream.thumb && (
-                    <img
-                      src={`${stream.thumb}?t=${updatedAt}`}
-                      alt=""
-                      draggable={false}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  )}
-                  {typeof stream.viewer === 'number' && (
-                    <span className="absolute bottom-0.5 left-0.5 rounded bg-black/75 px-1 text-[10px] font-bold">
-                      <span className="mr-0.5 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" aria-hidden="true"></span>
-                      {stream.viewer.toLocaleString()}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-1 text-[13px] font-black">
-                    <span className="truncate">{member.name}</span>
-                    {inView && <span className="shrink-0 rounded bg-white px-1 text-[9px] font-black text-black">보는 중</span>}
-                  </p>
-                  <p className="line-clamp-2 text-[11px] leading-snug text-white/50">{stream.title}</p>
-                  {!embeddable && <p className="text-[10px] text-white/40">치지직은 멀티뷰에 넣을 수 없어요</p>}
-                </div>
-              </div>
+            <li key={stream.id} style={{ '--i': i }}>
               {embeddable ? (
                 <button
                   type="button"
+                  draggable
+                  onDragStart={event => dragStart(event, { kind: 'list', id: stream.id })}
+                  onDragEnd={dragEnd}
                   onClick={() => (inView ? onRemove(stream.id) : onAdd(stream.id))}
                   disabled={!inView && full}
-                  aria-label={inView ? `${member.name} 멀티뷰에서 빼기` : `${member.name} 멀티뷰에 추가`}
-                  title={inView ? '빼기' : full ? `최대 ${MAX_SLOTS}개까지` : '추가'}
-                  className="w-7 shrink-0 rounded-lg border border-white/10 text-[14px] font-black text-white/70 transition-colors hover:bg-white hover:text-black disabled:opacity-25 disabled:hover:bg-transparent disabled:hover:text-white/70"
+                  aria-pressed={inView}
+                  title={inView ? '눌러서 빼기' : full ? `최대 ${MAX_SLOTS}개까지 볼 수 있어요` : '눌러서 추가'}
+                  className={`${cls} disabled:cursor-not-allowed disabled:opacity-40`}
                 >
-                  {inView ? '−' : '+'}
+                  {content}
                 </button>
               ) : (
-                <a
-                  href={liveUrl(stream.id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`${member.name} 새 탭으로 보기`}
-                  title="새 탭으로 보기"
-                  className="flex w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 text-[12px] text-white/70 hover:bg-white hover:text-black"
-                >
-                  ↗
+                <a href={liveUrl(stream.id)} target="_blank" rel="noreferrer" className={`${cls} opacity-70`}>
+                  {content}
                 </a>
               )}
             </li>
@@ -402,13 +363,119 @@ function LiveList({ streams, loaded, updatedAt, slots, onAdd, onRemove, dragStar
   );
 }
 
+// ---------- 플로팅: 메뉴 ----------
+
+function LoginStatus({ state, onRetry }) {
+  const label =
+    {
+      checking: '로그인 확인 중…',
+      ready: '숲 로그인 연결됨',
+      none: '비로그인 시청 (확장 없음)',
+      loggedOut: '숲 로그인 필요',
+      error: '로그인 연결 오류'
+    }[state] || state;
+  const dot = { ready: 'bg-emerald-400', loggedOut: 'bg-amber-400', error: 'bg-red-500' }[state] || 'bg-white/40';
+  return (
+    <div className="mv-panel flex items-center gap-2 px-3 py-2 text-[12px]">
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true"></span>
+      <span className="font-bold">{label}</span>
+      {state === 'loggedOut' && (
+        <a href="https://www.sooplive.com/" target="_blank" rel="noreferrer" className="font-bold text-white/70 underline underline-offset-2 hover:text-white">
+          숲 열기
+        </a>
+      )}
+      {state !== 'checking' && state !== 'none' && (
+        <button type="button" onClick={onRetry} className="mv-press ml-auto flex items-center gap-1 rounded-full px-2 py-1 font-bold text-white/70 hover:bg-white/10 hover:text-white">
+          <Icon d={ICONS.refresh} className="h-3.5 w-3.5" />
+          다시 연결
+        </button>
+      )}
+    </div>
+  );
+}
+
+function FloatingMenu({ open, layout, onLayout, chatOn, onToggleChat, login, onRetry, loopback }) {
+  const items = [
+    <div key="layout" className="mv-panel p-1.5">
+      <p className="px-1.5 pb-1 text-[10px] font-black uppercase tracking-[0.25em] text-white/45">화면 배치</p>
+      <div role="group" aria-label="화면 배치" className="grid grid-cols-4 gap-1">
+        {LAYOUTS.map(option => (
+          <button
+            key={option.key}
+            type="button"
+            aria-pressed={layout === option.key}
+            title={option.label}
+            onClick={() => onLayout(option.key)}
+            className={`mv-press flex flex-col items-center gap-1 rounded-lg px-1 py-1.5 text-[10px] font-bold transition-colors ${
+              layout === option.key ? 'bg-white text-black' : 'text-white/70 hover:bg-white/10 hover:text-white'
+            }`}
+          >
+            <LayoutIcon kind={option.key} />
+            <span className="whitespace-nowrap">{option.label.replace('큰 화면 + ', '큰+')}</span>
+          </button>
+        ))}
+      </div>
+    </div>,
+    <button
+      key="chat"
+      type="button"
+      aria-pressed={chatOn}
+      onClick={onToggleChat}
+      className="mv-press mv-panel flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] font-bold hover:bg-white/10"
+    >
+      <Icon d={ICONS.chat} />
+      <span className="flex-1">{chatOn ? '채팅 끄기' : '채팅 켜기'}</span>
+      <kbd className="text-[10px] text-white/40">Alt+C</kbd>
+    </button>,
+    <LoginStatus key="login" state={login} onRetry={onRetry} />,
+    loopback === 'denied' && (
+      <p key="lna" className="mv-panel px-3 py-2 text-[11px] leading-snug text-amber-200">
+        고화질 스트리머 권한이 차단돼 있어요. 사이트 설정에서 '루프백 네트워크'를 허용해 주세요.
+      </p>
+    ),
+    <div key="keys" className="mv-panel px-3 py-2 text-[11px]">
+      <p className="mb-1 flex items-center gap-1.5 font-black text-white/70">
+        <Icon d={ICONS.keyboard} className="h-3.5 w-3.5" />
+        단축키
+      </p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-white/60">
+        {SHORTCUTS.map(s => (
+          <React.Fragment key={s.keys}>
+            <dt>
+              <kbd className="font-bold text-white/85">{s.keys}</kbd>
+            </dt>
+            <dd>{s.text}</dd>
+          </React.Fragment>
+        ))}
+      </dl>
+    </div>,
+    <a key="home" href="./" className="mv-press mv-panel flex items-center gap-2 px-3 py-2 text-[12px] font-bold hover:bg-white/10">
+      <Icon d={ICONS.home} />
+      메인으로
+    </a>
+  ].filter(Boolean);
+
+  return (
+    <div id="mv-menu" data-open={open} inert={open ? undefined : ''} className="mv-stagger flex w-[260px] flex-col gap-1.5" style={{ '--n': items.length }}>
+      {items.map((item, i) => (
+        <div key={item.key} style={{ '--i': i }}>
+          {item}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------- 화면 ----------
+
 export default function MultiView() {
   const initial = useMemo(readInitialState, []);
   const [slots, setSlots] = useState(initial.ids);
   const [layout, setLayout] = useState(initial.layout);
-  const [chatMode, setChatMode] = useState(initial.chat);
+  const [chatOn, setChatOn] = useState(initial.chatOn);
   const [chatId, setChatId] = useState(initial.chatId);
-  const [listOpen, setListOpen] = useState(() => window.innerWidth >= 1024);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [liveOpen, setLiveOpen] = useState(true); // 처음 들어오면 라이브 목록이 펼쳐져 있다
   const [drag, setDrag] = useState(null); // { kind: 'list' | 'tile', id }
   const [overCell, setOverCell] = useState(null);
   const [login, setLogin] = useState('checking');
@@ -422,6 +489,8 @@ export default function MultiView() {
 
   const streamsById = useMemo(() => Object.fromEntries(streams.map(s => [s.id, s])), [streams]);
   const activeChat = slots.includes(chatId) ? chatId : slots[0];
+  const count = slots.length;
+  const say = text => setAnnouncement(text);
 
   // 채팅 대상은 한 번 정해지면 자리를 바꿔도 그 방송에 그대로 붙어 있게 한다(닫힌 경우에만 첫 칸으로 넘어간다).
   useEffect(() => {
@@ -452,13 +521,129 @@ export default function MultiView() {
     setReloadToken(token => token + 1); // 플레이어·채팅을 새로 열어 새 로그인 상태를 반영
   }, [connect]);
 
-  // 플레이어 프레임의 신호(확장의 soop_frames.js가 보낸다).
-  // player-state: 불러오는 중 / 광고 중 / 재생 중, player-ready: 광고·로딩이 끝나 실제 방송이 나오기 시작함 → 그때 채팅을 연다.
+  // ---- 칸 조작 (모두 View Transition으로 부드럽게) ----
+  const addStream = useCallback((id, replaceIndex) => {
+    if (!canEmbed(id)) return;
+    withTransition(() =>
+      setSlots(current => {
+        if (current.includes(id)) return current;
+        if (replaceIndex != null && current[replaceIndex]) {
+          const next = [...current];
+          next[replaceIndex] = id;
+          return next;
+        }
+        return current.length >= MAX_SLOTS ? current : [...current, id];
+      })
+    );
+    say(`${nameOf(id)} 방송을 멀티뷰에 넣었어요.`);
+  }, []);
+
+  const removeStream = useCallback(id => {
+    withTransition(() => setSlots(current => current.filter(s => s !== id)));
+    say(`${nameOf(id)} 방송을 닫았어요.`);
+  }, []);
+
+  const moveStream = useCallback((id, delta) => {
+    withTransition(() =>
+      setSlots(current => {
+        const from = current.indexOf(id);
+        const to = from + delta;
+        if (from < 0 || to < 0 || to >= current.length) return current;
+        const next = [...current];
+        [next[from], next[to]] = [next[to], next[from]];
+        return next;
+      })
+    );
+  }, []);
+
+  const swapStreams = useCallback((a, b) => {
+    withTransition(() =>
+      setSlots(current => {
+        const i = current.indexOf(a);
+        const j = current.indexOf(b);
+        if (i < 0 || j < 0 || i === j) return current;
+        const next = [...current];
+        [next[i], next[j]] = [next[j], next[i]];
+        return next;
+      })
+    );
+  }, []);
+
+  const makeMain = useCallback(id => {
+    withTransition(() => setSlots(current => [id, ...current.filter(s => s !== id)]));
+  }, []);
+
+  const changeLayout = useCallback(key => withTransition(() => setLayout(key)), []);
+
+  const setChatVisible = useCallback(next => {
+    withTransition(() => setChatOn(current => (typeof next === 'function' ? next(current) : next)));
+  }, []);
+
+  // 그 방송 채팅을 보여 준다(채팅이 꺼져 있으면 켠다)
+  const showChat = useCallback(
+    id => {
+      setChatId(id);
+      if (!chatOn) setChatVisible(true);
+    },
+    [chatOn, setChatVisible]
+  );
+
+  // ---- 단축키 ----
+  const handleShortcut = useCallback(
+    code => {
+      if (code === 'KeyL') {
+        setLiveOpen(open => !open);
+        return;
+      }
+      if (code === 'KeyC') {
+        setChatVisible(on => !on);
+        return;
+      }
+      if (!slots.length) return;
+      if (code === 'KeyQ') {
+        const next = slots[(slots.indexOf(activeChat) + 1) % slots.length];
+        showChat(next);
+        say(`${nameOf(next)} 채팅`);
+        return;
+      }
+      const index = Number(code.replace('Digit', '')) - 1;
+      if (slots[index]) {
+        showChat(slots[index]);
+        say(`${nameOf(slots[index])} 채팅`);
+      }
+    },
+    [slots, activeChat, showChat, setChatVisible]
+  );
+
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        return;
+      }
+      if (!event.altKey || event.ctrlKey || event.metaKey || !SHORTCUT_CODES.includes(event.code)) return;
+      event.preventDefault();
+      handleShortcut(event.code);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleShortcut]);
+
+  // ---- 숲 프레임에서 오는 신호(확장의 soop_frames.js) ----
+  // player-state: 불러오는 중 / 광고 중 / 재생 중, player-ready: 광고·로딩이 끝나 방송이 나오기 시작함 → 그때 채팅을 연다.
+  // shortcut: 영상·채팅 프레임 안에서 누른 단축키
+  const handleShortcutRef = useRef(handleShortcut);
+  handleShortcutRef.current = handleShortcut;
   useEffect(() => {
     const onMessage = event => {
       if (event.origin !== SOOP_ORIGIN) return;
       const data = event.data;
-      if (data?.source !== 'planb-soop-frame' || typeof data.channelId !== 'string') return;
+      if (data?.source !== 'planb-soop-frame') return;
+      if (data.type === 'shortcut' && SHORTCUT_CODES.includes(data.code)) {
+        handleShortcutRef.current(data.code);
+        return;
+      }
+      if (typeof data.channelId !== 'string') return;
       if (data.type === 'player-state' && ['loading', 'ad', 'playing'].includes(data.state)) {
         setPlayerStates(current => (current[data.channelId] === data.state ? current : { ...current, [data.channelId]: data.state }));
       } else if (data.type === 'player-ready') {
@@ -487,64 +672,16 @@ export default function MultiView() {
     if (slots.length) url.searchParams.set('ids', slots.join(','));
     else url.searchParams.delete('ids');
     url.searchParams.set('layout', layout);
-    url.searchParams.set('chat', chatMode);
-    if (chatMode === 'single' && activeChat) url.searchParams.set('chatId', activeChat);
+    url.searchParams.set('chat', chatOn ? 'single' : 'off');
+    if (chatOn && activeChat) url.searchParams.set('chatId', activeChat);
     else url.searchParams.delete('chatId');
     history.replaceState(null, '', url);
     try {
-      localStorage.setItem(PREF_KEY, JSON.stringify({ layout, chat: chatMode }));
+      localStorage.setItem(PREF_KEY, JSON.stringify({ layout, chat: chatOn ? 'single' : 'off' }));
     } catch {
       /* 저장이 막혀도 이번 방문 동안은 그대로 쓴다 */
     }
-  }, [slots, layout, chatMode, activeChat]);
-
-  // ---- 칸 조작 ----
-  const say = text => setAnnouncement(text);
-
-  const addStream = useCallback((id, replaceIndex) => {
-    if (!canEmbed(id)) return;
-    setSlots(current => {
-      if (current.includes(id)) return current;
-      if (replaceIndex != null && current[replaceIndex]) {
-        const next = [...current];
-        next[replaceIndex] = id;
-        return next;
-      }
-      return current.length >= MAX_SLOTS ? current : [...current, id];
-    });
-    say(`${nameOf(id)} 방송을 멀티뷰에 넣었어요.`);
-  }, []);
-
-  const removeStream = useCallback(id => {
-    setSlots(current => current.filter(s => s !== id));
-    say(`${nameOf(id)} 방송을 닫았어요.`);
-  }, []);
-
-  const moveStream = useCallback((id, delta) => {
-    setSlots(current => {
-      const from = current.indexOf(id);
-      const to = from + delta;
-      if (from < 0 || to < 0 || to >= current.length) return current;
-      const next = [...current];
-      [next[from], next[to]] = [next[to], next[from]];
-      return next;
-    });
-  }, []);
-
-  const swapStreams = useCallback((a, b) => {
-    setSlots(current => {
-      const i = current.indexOf(a);
-      const j = current.indexOf(b);
-      if (i < 0 || j < 0 || i === j) return current;
-      const next = [...current];
-      [next[i], next[j]] = [next[j], next[i]];
-      return next;
-    });
-  }, []);
-
-  const makeMain = useCallback(id => {
-    setSlots(current => [id, ...current.filter(s => s !== id)]);
-  }, []);
+  }, [slots, layout, chatOn, activeChat]);
 
   // ---- 끌어다 놓기 ----
   // dragstart 도중 화면을 바꾸면 크롬이 끌기를 취소할 수 있어, 덮개는 다음 틱에 띄운다.
@@ -563,14 +700,15 @@ export default function MultiView() {
     (event, cellIndex) => {
       event.preventDefault();
       if (!drag) return;
-      if (drag.kind === 'list') {
-        addStream(drag.id, cellIndex);
-      } else if (cellIndex != null && slots[cellIndex] && slots[cellIndex] !== drag.id) {
-        swapStreams(drag.id, slots[cellIndex]);
-        say('두 방송의 자리를 바꿨어요.');
-      }
+      const info = drag;
       setDrag(null);
       setOverCell(null);
+      if (info.kind === 'list') {
+        addStream(info.id, cellIndex);
+      } else if (cellIndex != null && slots[cellIndex] && slots[cellIndex] !== info.id) {
+        swapStreams(info.id, slots[cellIndex]);
+        say('두 방송의 자리를 바꿨어요.');
+      }
     },
     [drag, slots, addStream, swapStreams]
   );
@@ -580,7 +718,7 @@ export default function MultiView() {
     event.dataTransfer.dropEffect = 'move';
   };
 
-  // ---- 타일: React 밖에서 만든 칸 요소에 포털로 그린다 ----
+  // ---- 칸: React 밖에서 만든 칸 요소에 포털로 그린다 ----
   // 위치를 바꿀 때 칸 요소를 moveBefore로 옮겨서 iframe이 새로고침되지 않게 한다(방송·광고가 처음부터 다시 나오는 것 방지).
   const tilesRef = useRef(null);
   const tileElsRef = useRef(new Map());
@@ -589,6 +727,8 @@ export default function MultiView() {
     if (!el) {
       el = document.createElement('div');
       el.className = 'mv-tile';
+      // View Transition에서 칸마다 따로 움직이도록 고유한 이름을 준다(아이디는 영문·숫자·밑줄이라 이름으로 쓸 수 있다)
+      el.style.viewTransitionName = `mv-tile-${id}`;
       tileElsRef.current.set(id, el);
     }
     return el;
@@ -630,11 +770,9 @@ export default function MultiView() {
   }, [slots, connected]);
 
   const tileActions = useMemo(
-    () => ({ move: moveStream, makeMain, remove: removeStream, showChat: setChatId, dragStart, dragEnd }),
-    [moveStream, makeMain, removeStream, dragStart, dragEnd]
+    () => ({ move: moveStream, makeMain, remove: removeStream, showChat, dragStart, dragEnd }),
+    [moveStream, makeMain, removeStream, showChat, dragStart, dragEnd]
   );
-
-  const count = slots.length;
 
   // 끌기 덮개에 보일 칸: 목록에서 끌어올 때 자리가 남으면 화면 전체가 "추가", 아니면 칸마다 "교체/자리 바꾸기"
   const dropCells = (() => {
@@ -651,160 +789,169 @@ export default function MultiView() {
     }));
   })();
 
+  const showChatPanel = chatOn && count > 0;
+
   return (
-    <div className="flex h-screen flex-col bg-black text-white selection:bg-white selection:text-black">
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 px-3 py-2">
-        <a href="./" className="text-[12px] font-bold text-white/60 hover:text-white" aria-label="메인 페이지로">
-          ← BIP
-        </a>
-        <button
-          type="button"
-          onClick={() => setListOpen(open => !open)}
-          aria-pressed={listOpen}
-          className="rounded-lg border border-white/15 px-2.5 py-1 text-[12px] font-bold text-white/70 hover:bg-white/10 hover:text-white"
-        >
-          라이브 목록
-        </button>
-        <h1 className="font-planb text-lg tracking-[0.25em]">MULTI VIEW</h1>
-        <span className="text-[12px] font-bold text-white/40">
-          {count}/{MAX_SLOTS}
-        </span>
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          <span className="text-[11px] font-bold text-white/40">화면</span>
-          <Segmented label="화면 배치" options={LAYOUTS} value={layout} onChange={setLayout} withIcons />
-          <span className="text-[11px] font-bold text-white/40">채팅</span>
-          <Segmented label="채팅 위치" options={CHAT_MODES} value={chatMode} onChange={setChatMode} />
-          {loopback === 'denied' && (
-            <span
-              title="사이트 설정에서 '루프백 네트워크'를 허용하면 고화질 스트리머로 볼 수 있어요."
-              className="rounded-full bg-amber-900/70 px-2.5 py-1 text-[11px] font-black text-amber-200"
-            >
-              고화질 권한 차단됨
+    <div className="flex h-screen bg-black text-white selection:bg-white selection:text-black">
+      {/* ---- 왼쪽 위 플로팅: 메뉴 버튼(상시) + 라이브 목록 버튼 ---- */}
+      <div className="mv-float fixed left-3 top-3 z-50 flex items-start gap-2">
+        <div className="flex flex-col items-start gap-2">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(open => !open)}
+            aria-expanded={menuOpen}
+            aria-controls="mv-menu"
+            aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
+            className="mv-press mv-fab flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/75 shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
+          >
+            <span className="mv-fab-icon" data-open={menuOpen}>
+              <Icon d={menuOpen ? ICONS.close : ICONS.menu} className="h-5 w-5" />
             </span>
-          )}
-          <LoginChip state={login} onRetry={reconnect} />
+          </button>
+          <FloatingMenu
+            open={menuOpen}
+            layout={layout}
+            onLayout={changeLayout}
+            chatOn={chatOn}
+            onToggleChat={() => setChatVisible(on => !on)}
+            login={login}
+            onRetry={reconnect}
+            loopback={loopback}
+          />
         </div>
-      </header>
+        <div className="flex flex-col items-start gap-2">
+          <button
+            type="button"
+            onClick={() => setLiveOpen(open => !open)}
+            aria-expanded={liveOpen}
+            aria-controls="mv-live-list"
+            title="라이브 목록 (Alt+L)"
+            className="mv-press flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/75 px-4 text-[12px] font-black tracking-[0.25em] shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
+          >
+            <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
+            LIVE
+            <span className="tracking-normal text-current opacity-60">{streams.filter(s => s.isLive && MEMBERS[s.id]).length}</span>
+            <span className="mv-chevron" data-open={liveOpen}>
+              <Icon d={ICONS.chevron} className="h-4 w-4" />
+            </span>
+          </button>
+          <LiveDropdown
+            open={liveOpen}
+            streams={streams}
+            loaded={loaded}
+            updatedAt={updatedAt}
+            slots={slots}
+            onAdd={addStream}
+            onRemove={removeStream}
+            dragStart={dragStart}
+            dragEnd={dragEnd}
+          />
+        </div>
+      </div>
 
-      <div className="flex min-h-0 flex-1">
-        {listOpen && (
-          <aside className="w-[280px] shrink-0 border-r border-white/10" aria-label="지금 방송 중인 멤버">
-            <LiveList
-              streams={streams}
-              loaded={loaded}
-              updatedAt={updatedAt}
-              slots={slots}
-              onAdd={addStream}
-              onRemove={removeStream}
-              dragStart={dragStart}
-              dragEnd={dragEnd}
-            />
-          </aside>
-        )}
+      {/* ---- 가운데: 멀티뷰 화면 ---- */}
+      <main className="relative min-w-0 flex-1 p-1.5">
+        <div className="relative h-full w-full">
+          {!connected ? (
+            <div className="flex h-full items-center justify-center text-[13px] font-bold text-white/50">로그인 연결 확인 중…</div>
+          ) : count === 0 ? (
+            <div
+              onDragOver={allowDrop}
+              onDragEnter={() => setOverCell('empty')}
+              onDragLeave={() => setOverCell(null)}
+              onDrop={event => dropOn(event, null)}
+              data-over={overCell === 'empty'}
+              className="mv-drop-cell mv-empty absolute inset-0 flex-col gap-3 text-center"
+            >
+              <span className="font-planb text-3xl tracking-[0.3em] text-white/80 md:text-5xl">MULTI VIEW</span>
+              <span className="text-[13px] font-bold tracking-normal text-white/55">
+                LIVE 목록에서 방송을 누르거나 끌어다 놓으세요. 최대 {MAX_SLOTS}개까지 볼 수 있어요.
+              </span>
+            </div>
+          ) : null}
 
-        <main className="relative min-w-0 flex-1 p-1.5">
-          <div className="relative h-full w-full">
-            {!connected ? (
-              <div className="flex h-full items-center justify-center text-[13px] font-bold text-white/50">로그인 연결 확인 중…</div>
-            ) : count === 0 ? (
-              <div
-                onDragOver={allowDrop}
-                onDragEnter={() => setOverCell('empty')}
-                onDragLeave={() => setOverCell(null)}
-                onDrop={event => dropOn(event, null)}
-                data-over={overCell === 'empty'}
-                className="mv-drop-cell absolute inset-0 flex-col gap-3 text-center"
+          {/* 영상 칸 층(칸 요소는 위 useLayoutEffect가 순서를 맞춘다) */}
+          <div ref={tilesRef} className="mv-stage-grid mv-tiles" data-layout={layout} data-count={count} />
+
+          {/* 끌기 덮개 층: 끄는 동안만 iframe 위를 덮어 놓을 자리를 받는다 */}
+          {drag && count > 0 && (
+            <div className="mv-stage-grid z-20" data-layout={layout} data-count={count}>
+              {dropCells.map(cell => (
+                <div
+                  key={cell.key}
+                  style={{ gridArea: cell.area }}
+                  data-over={overCell === cell.key}
+                  onDragOver={allowDrop}
+                  onDragEnter={() => setOverCell(cell.key)}
+                  onDragLeave={() => setOverCell(current => (current === cell.key ? null : current))}
+                  onDrop={event => dropOn(event, cell.index ?? null)}
+                  className="mv-drop-cell"
+                >
+                  {cell.text}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {connected &&
+          stableOrder.map(id =>
+            createPortal(
+              <Tile
+                id={id}
+                index={slots.indexOf(id)}
+                count={count}
+                stream={streamsById[id]}
+                layout={layout}
+                chatOn={chatOn}
+                isChatTarget={activeChat === id}
+                login={login}
+                reloadToken={reloadToken}
+                actions={tileActions}
+              />,
+              getTileEl(id),
+              id
+            )
+          )}
+      </main>
+
+      {/* ---- 오른쪽: 채팅 ---- */}
+      {showChatPanel && (
+        <aside className="mv-chat-panel flex w-[380px] shrink-0 flex-col border-l border-white/10 bg-[#0b0b0b]" aria-label="채팅">
+          <div role="group" aria-label="채팅 볼 방송" className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-1.5">
+            {slots.map((id, index) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={activeChat === id}
+                title={`Alt+${index + 1}`}
+                onClick={() => setChatId(id)}
+                className={`mv-press flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-bold transition-colors ${
+                  activeChat === id ? 'bg-white text-black' : 'text-white/60 hover:bg-white/10 hover:text-white'
+                }`}
               >
-                <span className="font-planb text-3xl tracking-[0.3em] text-white/80">MULTI VIEW</span>
-                <span className="text-[13px] font-bold tracking-normal text-white/60">
-                  왼쪽 라이브 목록에서 방송을 끌어다 놓으세요. 최대 {MAX_SLOTS}개까지 볼 수 있어요.
-                </span>
-              </div>
-            ) : null}
-
-            {/* 영상 타일 층(칸 요소는 위 useLayoutEffect가 순서를 맞춘다) */}
-            <div ref={tilesRef} className="mv-stage-grid mv-tiles" data-layout={layout} data-count={count} />
-
-            {/* 끌기 덮개 층: 끄는 동안만 iframe 위를 덮어 놓을 자리를 받는다 */}
-            {drag && count > 0 && (
-              <div className="mv-stage-grid z-10" data-layout={layout} data-count={count}>
-                {dropCells.map(cell => (
-                  <div
-                    key={cell.key}
-                    style={{ gridArea: cell.area }}
-                    data-over={overCell === cell.key}
-                    onDragOver={allowDrop}
-                    onDragEnter={() => setOverCell(cell.key)}
-                    onDragLeave={() => setOverCell(current => (current === cell.key ? null : current))}
-                    onDrop={event => dropOn(event, cell.index ?? null)}
-                    className="mv-drop-cell"
-                  >
-                    {cell.text}
-                  </div>
-                ))}
-              </div>
-            )}
+                <span className="text-[10px] opacity-50">{index + 1}</span>
+                {nameOf(id, streamsById[id])}
+              </button>
+            ))}
           </div>
-
-          {connected &&
-            stableOrder.map(id => {
-              const index = slots.indexOf(id);
-              return createPortal(
-                <Tile
+          <div className="relative min-h-0 flex-1">
+            {/* 채팅은 방송마다 열어 두고 고른 것만 보여 준다(고를 때마다 다시 들어가지 않게) */}
+            {stableOrder.map(id => (
+              <div key={id} hidden={activeChat !== id} className="absolute inset-0">
+                <SoopChat
                   id={id}
-                  index={index}
-                  count={count}
                   stream={streamsById[id]}
-                  layout={layout}
-                  chatMode={chatMode}
-                  isChatTarget={activeChat === id}
                   playerReady={readyPlayers.has(id)}
                   playerState={playerStates[id]}
                   login={login}
                   reloadToken={reloadToken}
-                  actions={tileActions}
-                />,
-                getTileEl(id),
-                id
-              );
-            })}
-        </main>
-
-        {chatMode === 'single' && count > 0 && (
-          <aside className="flex w-[400px] shrink-0 flex-col border-l border-white/10" aria-label="채팅">
-            <div role="group" aria-label="채팅 볼 방송" className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-1.5">
-              {slots.map(id => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={activeChat === id}
-                  onClick={() => setChatId(id)}
-                  className={`shrink-0 rounded-md px-2.5 py-1 text-[12px] font-bold transition-colors ${
-                    activeChat === id ? 'bg-white text-black' : 'text-white/60 hover:bg-white/10 hover:text-white'
-                  }`}
-                >
-                  {nameOf(id, streamsById[id])}
-                </button>
-              ))}
-            </div>
-            <div className="relative min-h-0 flex-1 bg-[#0b0b0b]">
-              {/* 채팅은 방송마다 열어 두고 고른 것만 보여 준다(고를 때마다 다시 들어가지 않게). 영상은 다시 재생되지 않는다. */}
-              {stableOrder.map(id => (
-                <div key={id} hidden={activeChat !== id} className="absolute inset-0">
-                  <SoopChat
-                    id={id}
-                    stream={streamsById[id]}
-                    playerReady={readyPlayers.has(id)}
-                    playerState={playerStates[id]}
-                    login={login}
-                    reloadToken={reloadToken}
-                  />
-                </div>
-              ))}
-            </div>
-          </aside>
-        )}
-      </div>
+                />
+              </div>
+            ))}
+          </div>
+        </aside>
+      )}
 
       <p role="status" className="mv-visually-hidden">
         {announcement}

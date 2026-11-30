@@ -68,3 +68,123 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ===================== 움직임 ===================== */
+
+/* 화면 변화(칸 추가·삭제·이동, 배치 변경, 채팅 켜고 끄기)는 View Transition으로 움직인다.
+   페이지 전체(root)는 찍지 않고 칸과 채팅창만 따로 움직여서, 나머지는 전환 중에도 바로 반응한다. */
+:root { view-transition-name: none; }
+::view-transition { pointer-events: none; }
+
+.mv-tile { view-transition-class: mv-tile; }
+.mv-chat-panel { view-transition-name: mv-chat; }
+
+::view-transition-group(.mv-tile) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* 새로 들어온 칸: 살짝 작게 시작해 커지며 나타난다 */
+::view-transition-new(.mv-tile):only-child {
+  animation: mv-tile-in 460ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+/* 닫힌 칸: 작아지며 사라진다 */
+::view-transition-old(.mv-tile):only-child {
+  animation: mv-tile-out 220ms ease-in both;
+}
+@keyframes mv-tile-in { from { opacity: 0; scale: 0.86; } }
+@keyframes mv-tile-out { to { opacity: 0; scale: 0.9; } }
+
+::view-transition-group(mv-chat) {
+  animation-duration: 380ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-new(mv-chat):only-child { animation: mv-chat-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+::view-transition-old(mv-chat):only-child { animation: mv-chat-out 240ms ease-in both; }
+@keyframes mv-chat-in { from { translate: 100% 0; opacity: 0; } }
+@keyframes mv-chat-out { to { translate: 100% 0; opacity: 0; } }
+
+/* ===================== 플로팅 버튼·메뉴 ===================== */
+
+/* 쓰지 않을 때는 살짝 흐리게 — 영상을 가리지 않게 */
+.mv-float { transition: opacity 250ms ease-out; }
+.mv-float:not(:hover):not(:focus-within) { opacity: 0.6; }
+
+.mv-panel {
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 14px;
+  background: rgb(10 10 10 / 0.82);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+}
+
+/* 누르는 느낌 */
+.mv-press { transition: background-color 150ms, color 150ms, scale 150ms ease-out; }
+.mv-press:active { scale: 0.96; }
+
+/* 키보드로 들어왔을 때 잘 보이는 테두리 */
+:where(.mv-float, .mv-tile-bar, .mv-chat-panel) :where(button, a, [tabindex]):focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
+/* 메뉴 버튼 아이콘: 열고 닫을 때 살짝 돈다 */
+.mv-fab-icon { display: inline-flex; transition: rotate 300ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.mv-fab-icon[data-open="true"] { rotate: 90deg; }
+.mv-chevron { display: inline-flex; transition: rotate 250ms ease-out; }
+.mv-chevron[data-open="true"] { rotate: 180deg; }
+
+/* 라이브 목록 패널: 버튼 쪽(왼쪽 위)에서 펼쳐진다 */
+.mv-pop {
+  transform-origin: top left;
+  transition: opacity 180ms ease-out, scale 260ms cubic-bezier(0.2, 0.9, 0.25, 1), visibility 0s linear 260ms;
+}
+.mv-pop[data-open="false"] { opacity: 0; scale: 0.92; visibility: hidden; pointer-events: none; }
+.mv-pop[data-open="true"] { opacity: 1; scale: 1; visibility: visible; transition-delay: 0s; }
+
+/* 메뉴·목록 항목이 위에서부터 차례로 주르륵 나오고, 닫을 때는 아래부터 차례로 들어간다 */
+.mv-stagger > * {
+  transition:
+    opacity 200ms ease-out,
+    translate 280ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    visibility 0s linear 280ms;
+}
+.mv-stagger[data-open="true"] > * {
+  opacity: 1;
+  translate: 0 0;
+  visibility: visible;
+  transition-delay: calc(var(--i, 0) * 35ms);
+}
+.mv-stagger[data-open="false"] > * {
+  opacity: 0;
+  translate: 0 -10px;
+  visibility: hidden;
+  pointer-events: none;
+  transition-delay: calc((var(--n, 8) - var(--i, 0)) * 20ms);
+}
+
+/* 칸 위 버튼: 칸에 마우스를 올리거나 키보드로 들어오면 나타난다(마우스가 없는 기기에서는 늘 보인다) */
+.mv-tile-bar {
+  opacity: 0;
+  translate: 0 -4px;
+  transition: opacity 180ms ease-out, translate 220ms ease-out;
+}
+.mv-tile:hover .mv-tile-bar,
+.mv-tile:focus-within .mv-tile-bar { opacity: 1; translate: 0 0; }
+@media (hover: none) { .mv-tile-bar { opacity: 1; translate: 0 0; } }
+
+/* 채팅이 열릴 때 부드럽게 */
+.mv-fade-in { animation: mv-fade 300ms ease-out both; }
+@keyframes mv-fade { from { opacity: 0; } }
+
+/* 빈 화면 안내 */
+.mv-empty { border-color: rgb(255 255 255 / 0.12); background: transparent; }
+
+/* 움직임 줄이기 설정이면 모두 끈다 */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none !important; }
+  .mv-stagger > *, .mv-pop, .mv-tile-bar, .mv-fab-icon, .mv-chevron, .mv-press { transition: none !important; }
+  .mv-stagger[data-open="false"] > * { translate: none; }
+  .mv-fade-in { animation: none; }
+}
