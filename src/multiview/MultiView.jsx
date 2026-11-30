@@ -23,7 +23,7 @@ const SHORTCUTS = [
   { keys: 'Alt + 1~4', text: '그 칸 방송의 채팅 보기' },
   { keys: 'Alt + Q', text: '다음 채팅으로' },
   { keys: 'Alt + C', text: '채팅 켜기 / 끄기' },
-  { keys: 'Alt + L', text: '라이브 목록 열기 / 닫기' }
+  { keys: 'Alt + L', text: '메뉴·라이브 목록 열기 / 닫기' }
 ];
 const SHORTCUT_CODES = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyC', 'KeyL'];
 
@@ -239,7 +239,8 @@ function Tile({ id, index, count, stream, layout, chatOn, isChatTarget, login, r
       <SoopPlayer key={`player-${reloadToken}`} id={id} name={playerFrameName(id)} title={`${name} 방송`} withExtension={login !== 'none'} />
 
       {/* 칸 위 플로팅 버튼: 마우스를 올리거나 키보드로 들어오면 나타난다 */}
-      <div className="mv-tile-bar absolute right-2 top-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-0.5 rounded-full border border-white/15 bg-black/70 p-0.5 pl-1 text-[12px] shadow-lg backdrop-blur-md">
+      {/* 오른쪽 위는 화면 메뉴 버튼 자리라 칸 버튼은 왼쪽 위에 둔다 */}
+      <div className="mv-tile-bar absolute left-2 top-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-0.5 rounded-full border border-white/15 bg-black/70 p-0.5 pl-1 text-[12px] shadow-lg backdrop-blur-md">
         <span
           draggable
           onDragStart={event => actions.dragStart(event, { kind: 'tile', id })}
@@ -292,7 +293,7 @@ function LiveDropdown({ open, streams, loaded, updatedAt, slots, onAdd, onRemove
       data-open={open}
       inert={open ? undefined : ''}
       aria-label="지금 방송 중인 멤버"
-      className="mv-pop mv-panel w-[300px] max-w-[calc(100vw-1.5rem)]"
+      className="mv-pop mv-panel flex min-h-0 w-[300px] max-w-[calc(100vw-1.5rem)] flex-col"
     >
       <div className="flex items-baseline justify-between px-3 pb-1 pt-3">
         <h2 className="text-[11px] font-black uppercase tracking-[0.3em] text-white/70">Live Now</h2>
@@ -303,7 +304,7 @@ function LiveDropdown({ open, streams, loaded, updatedAt, slots, onAdd, onRemove
       <p className="px-3 pb-2 text-[11px] leading-snug text-white/45">눌러서 추가하거나, 화면으로 끌어다 놓으세요.</p>
       {!loaded && <p className="px-3 pb-3 text-[12px] text-white/50">불러오는 중…</p>}
       {loaded && live.length === 0 && <p className="px-3 pb-3 text-[12px] text-white/50">지금 방송 중인 멤버가 없어요.</p>}
-      <ul className="mv-stagger max-h-[calc(100vh-9rem)] space-y-1 overflow-y-auto px-2 pb-2" data-open={open}>
+      <ul className="mv-stagger min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pb-2" data-open={open}>
         {live.map((stream, i) => {
           const member = MEMBERS[stream.id];
           const embeddable = canEmbed(stream.id);
@@ -474,8 +475,8 @@ export default function MultiView() {
   const [layout, setLayout] = useState(initial.layout);
   const [chatOn, setChatOn] = useState(initial.chatOn);
   const [chatId, setChatId] = useState(initial.chatId);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [liveOpen, setLiveOpen] = useState(true); // 처음 들어오면 라이브 목록이 펼쳐져 있다
+  // 메뉴 버튼 하나로 오른쪽 메뉴와 왼쪽 라이브 목록을 함께 열고 닫는다. 처음 들어오면 열려 있다.
+  const [menuOpen, setMenuOpen] = useState(true);
   const [drag, setDrag] = useState(null); // { kind: 'list' | 'tile', id }
   const [overCell, setOverCell] = useState(null);
   const [login, setLogin] = useState('checking');
@@ -592,7 +593,7 @@ export default function MultiView() {
   const handleShortcut = useCallback(
     code => {
       if (code === 'KeyL') {
-        setLiveOpen(open => !open);
+        setMenuOpen(open => !open);
         return;
       }
       if (code === 'KeyC') {
@@ -793,15 +794,32 @@ export default function MultiView() {
 
   return (
     <div className="flex h-screen bg-black text-white selection:bg-white selection:text-black">
-      {/* ---- 왼쪽 위 플로팅: 메뉴 버튼(상시) + 라이브 목록 버튼 ---- */}
-      <div className="mv-float fixed left-3 top-3 z-50 flex items-start gap-2">
-        <div className="flex flex-col items-start gap-2">
+      {/* ---- 가운데: 멀티뷰 화면. 플로팅 버튼·목록도 이 안에만 놓여서 채팅창이 열리면 함께 밀린다 ---- */}
+      <main className="relative min-w-0 flex-1 p-1.5">
+        {/* 왼쪽 끝: 라이브 목록(오른쪽 위 메뉴 버튼으로 함께 열고 닫는다) */}
+        <div className="absolute left-3 top-3 z-40 flex max-h-[calc(100%-1.5rem)] flex-col">
+          <LiveDropdown
+            open={menuOpen}
+            streams={streams}
+            loaded={loaded}
+            updatedAt={updatedAt}
+            slots={slots}
+            onAdd={addStream}
+            onRemove={removeStream}
+            dragStart={dragStart}
+            dragEnd={dragEnd}
+          />
+        </div>
+
+        {/* 오른쪽 위: 상시 메뉴 버튼 + 메뉴 */}
+        <div className="mv-float absolute right-3 top-3 z-40 flex flex-col items-end gap-2">
           <button
             type="button"
             onClick={() => setMenuOpen(open => !open)}
             aria-expanded={menuOpen}
-            aria-controls="mv-menu"
-            aria-label={menuOpen ? '메뉴 닫기' : '메뉴 열기'}
+            aria-controls="mv-menu mv-live-list"
+            aria-label={menuOpen ? '메뉴와 라이브 목록 닫기' : '메뉴와 라이브 목록 열기'}
+            title="메뉴·라이브 목록 (Alt+L)"
             className="mv-press mv-fab flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-black/75 shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
           >
             <span className="mv-fab-icon" data-open={menuOpen}>
@@ -819,38 +837,7 @@ export default function MultiView() {
             loopback={loopback}
           />
         </div>
-        <div className="flex flex-col items-start gap-2">
-          <button
-            type="button"
-            onClick={() => setLiveOpen(open => !open)}
-            aria-expanded={liveOpen}
-            aria-controls="mv-live-list"
-            title="라이브 목록 (Alt+L)"
-            className="mv-press flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/75 px-4 text-[12px] font-black tracking-[0.25em] shadow-xl backdrop-blur-md hover:bg-white hover:text-black"
-          >
-            <span className="h-2 w-2 rounded-full bg-red-600" aria-hidden="true"></span>
-            LIVE
-            <span className="tracking-normal text-current opacity-60">{streams.filter(s => s.isLive && MEMBERS[s.id]).length}</span>
-            <span className="mv-chevron" data-open={liveOpen}>
-              <Icon d={ICONS.chevron} className="h-4 w-4" />
-            </span>
-          </button>
-          <LiveDropdown
-            open={liveOpen}
-            streams={streams}
-            loaded={loaded}
-            updatedAt={updatedAt}
-            slots={slots}
-            onAdd={addStream}
-            onRemove={removeStream}
-            dragStart={dragStart}
-            dragEnd={dragEnd}
-          />
-        </div>
-      </div>
 
-      {/* ---- 가운데: 멀티뷰 화면 ---- */}
-      <main className="relative min-w-0 flex-1 p-1.5">
         <div className="relative h-full w-full">
           {!connected ? (
             <div className="flex h-full items-center justify-center text-[13px] font-bold text-white/50">로그인 연결 확인 중…</div>
@@ -861,10 +848,11 @@ export default function MultiView() {
               onDragLeave={() => setOverCell(null)}
               onDrop={event => dropOn(event, null)}
               data-over={overCell === 'empty'}
-              className="mv-drop-cell mv-empty absolute inset-0 flex-col gap-3 text-center"
+              className="mv-drop-cell mv-empty absolute inset-0 flex-col gap-3 px-6 text-center"
             >
-              <span className="font-planb text-3xl tracking-[0.3em] text-white/80 md:text-5xl">MULTI VIEW</span>
-              <span className="text-[13px] font-bold tracking-normal text-white/55">
+              {/* 창이 좁아도 잘리지 않게 글자 크기를 화면 폭에 맞춘다 */}
+              <span className="font-planb text-[clamp(1.5rem,5vw,3rem)] leading-tight tracking-[0.25em] text-white/80">MULTI VIEW</span>
+              <span className="max-w-md text-balance text-[13px] font-bold tracking-normal text-white/55">
                 LIVE 목록에서 방송을 누르거나 끌어다 놓으세요. 최대 {MAX_SLOTS}개까지 볼 수 있어요.
               </span>
             </div>
