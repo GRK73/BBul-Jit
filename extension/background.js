@@ -10,7 +10,12 @@
 
 importScripts('sites.js');
 
-const TICKETS = ['AuthTicket', 'UserTicket', 'BbsTicket'];
+// 멀티뷰 안의 숲 페이지로 복사할 로그인 쿠키.
+// AuthTicket·UserTicket이 로그인 자체이고, sck_session_key·RDB가 없으면 채팅에서 본인확인 등 계정 상태를 못 알아본다
+// (본인확인을 한 계정인데도 "본인확인이 필요합니다"가 떴다). CHEESE-EYES도 이 네 개를 복사한다.
+const TICKETS = ['AuthTicket', 'UserTicket', 'BbsTicket', 'sck_session_key', 'RDB'];
+// 이것들이 다 있어야 "로그인됨"으로 본다
+const LOGIN_TICKETS = ['AuthTicket', 'UserTicket'];
 // iframe 바로 아래 문맥에서 어느 값이 맞는지 아직 모르므로 둘 다 써 보고 결과를 기록한다.
 // undefined는 hasCrossSiteAncestor를 모르는 구버전 크롬용이다.
 const ANCESTOR_BITS = [true, false, undefined];
@@ -229,7 +234,7 @@ async function sync(topLevelSite, storeId, tab) {
     storeId,
     incognito: Boolean(tab?.incognito),
     browser: navigator.userAgent,
-    loggedIn: TICKETS.every(name => originals.some(c => c.name === name)),
+    loggedIn: LOGIN_TICKETS.every(name => originals.some(c => c.name === name)),
     originals: originals.map(describe),
     writes,
     copies: await listCopies(topLevelSite, storeId),
