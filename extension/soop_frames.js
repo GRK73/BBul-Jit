@@ -40,6 +40,9 @@
         height: 100vh !important;
         max-width: none !important;
         max-height: none !important;
+        /* 숲이 #player에 min-width:500px를 걸어 둬서, 500px보다 좁은 칸에서는 영상 오른쪽이 잘렸다 */
+        min-width: 0 !important;
+        min-height: 0 !important;
         margin: 0 !important;
         z-index: 2147483646 !important;
         background: #000 !important;
