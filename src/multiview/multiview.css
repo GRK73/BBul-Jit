@@ -184,6 +184,35 @@
 /* 빈 화면 안내 */
 .mv-empty { border-color: rgb(255 255 255 / 0.12); background: transparent; }
 
+/* 확장 설치 안내(<dialog>): 나타날 때 살짝 떠오르며 보이고, 뒤 배경은 어둡게 */
+.mv-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+.mv-dialog[open] { opacity: 1; }
+@starting-style { .mv-dialog[open] { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .mv-dialog { transform: translateY(10px) scale(0.97); }
+  .mv-dialog[open] { transform: none; }
+  @starting-style { .mv-dialog[open] { transform: translateY(10px) scale(0.97); } }
+}
+.mv-dialog:modal { overscroll-behavior: contain; }
+.mv-dialog::backdrop {
+  background-color: rgb(0 0 0 / 0);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+.mv-dialog[open]::backdrop { background-color: rgb(0 0 0 / 0.7); }
+@starting-style { .mv-dialog[open]::backdrop { background-color: rgb(0 0 0 / 0); } }
+
 /* 움직임 줄이기 설정이면 모두 끈다 */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),
@@ -192,4 +221,5 @@
   .mv-stagger > *, .mv-pop, .mv-tile-bar, .mv-fab-icon, .mv-chevron, .mv-press { transition: none !important; }
   .mv-stagger[data-open="false"] > * { translate: none; }
   .mv-fade-in { animation: none; }
+  .mv-dialog, .mv-dialog::backdrop { transition-duration: 0.1s; }
 }

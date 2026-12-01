@@ -39,6 +39,9 @@ const chatUrl = (id, broadNo) =>
   broadNo ? `${SOOP_ORIGIN}/${encodeURIComponent(id)}/${encodeURIComponent(broadNo)}?vtype=chat` : null;
 // 채팅 프레임이 플레이어 프레임을 이 이름으로 찾는다(extension/soop_frames.js와 맞춰야 한다).
 const playerFrameName = id => `planb-soop-${id}`;
+// 크롬 웹 스토어의 로그인 도우미 확장 페이지
+const EXTENSION_STORE_URL =
+  'https://chromewebstore.google.com/detail/planb-%EB%A9%80%ED%8B%B0%EB%B7%B0-%EB%A1%9C%EA%B7%B8%EC%9D%B8-%EB%8F%84%EC%9A%B0%EB%AF%B8/kcehpgeaakfkpbkjekmgfajacjmphgma';
 const nameOf = (id, stream) => MEMBERS[id]?.name || stream?.nick || id;
 const canEmbed = id => SOOP_ID.test(id) && !isChzzkId(id);
 
@@ -194,7 +197,16 @@ function SoopChat({ id, stream, playerReady, playerState, login, reloadToken, re
     <div className="flex h-full items-center justify-center p-6 text-center text-[12px] leading-relaxed text-white/50">{text}</div>
   );
   if (!src) return note(`${name} 방송 정보를 아직 못 받아서 채팅을 열 수 없어요.`);
-  if (login === 'none') return note('채팅은 멀티뷰 로그인 도우미 확장이 있어야 보여요.');
+  if (login === 'none') {
+    return (
+      <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center text-[12px] leading-relaxed text-white/50">
+        <p>채팅은 멀티뷰 로그인 도우미 확장이 있어야 보여요.</p>
+        <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="mv-press rounded-full border border-white/20 px-3 py-1.5 font-bold text-white/80 hover:bg-white/10 hover:text-white">
+          크롬 웹 스토어에서 설치
+        </a>
+      </div>
+    );
+  }
   if (!playerReady) {
     if (playerState === 'ad') return note(`${name} 방송 광고가 끝나면 채팅이 열려요.`);
     return note(
@@ -411,6 +423,11 @@ function LoginStatus({ state, onRetry }) {
     <div className="mv-panel flex items-center gap-2 px-3 py-2 text-[12px]">
       <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} aria-hidden="true"></span>
       <span className="font-bold">{label}</span>
+      {state === 'none' && (
+        <a href={EXTENSION_STORE_URL} target="_blank" rel="noreferrer" className="ml-auto font-bold text-white/70 underline underline-offset-2 hover:text-white">
+          확장 설치
+        </a>
+      )}
       {state === 'loggedOut' && (
         <a href="https://www.sooplive.com/" target="_blank" rel="noreferrer" className="font-bold text-white/70 underline underline-offset-2 hover:text-white">
           숲 열기
@@ -495,6 +512,91 @@ function FloatingMenu({ open, layout, onLayout, chatOn, onToggleChat, login, onR
         </div>
       ))}
     </div>
+  );
+}
+
+// ---------- 확장 설치 안내 ----------
+
+// 멀티뷰 페이지에서 로그인 도우미 확장을 찾지 못하면 크롬 웹 스토어 설치를 안내한다.
+// 확장은 설치해도 이미 열린 페이지에는 들어오지 않아서, 설치하러 다녀오면 새로고침 버튼을 보여 준다.
+function ExtensionNotice({ show }) {
+  const ref = useRef(null);
+  const [visitedStore, setVisitedStore] = useState(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (show && !dialog.open) dialog.showModal();
+    if (!show && dialog.open) dialog.close();
+  }, [show]);
+
+  // closedby="any"(바깥 누르면 닫기)를 모르는 브라우저(사파리)용: 대화상자 상자 바깥을 누르면 닫는다
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return undefined;
+    const onClick = event => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      const inside = r.top <= event.clientY && event.clientY <= r.bottom && r.left <= event.clientX && event.clientX <= r.right;
+      if (!inside) dialog.close();
+    };
+    dialog.addEventListener('click', onClick);
+    return () => dialog.removeEventListener('click', onClick);
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      closedby="any"
+      aria-labelledby="mv-ext-title"
+      aria-describedby="mv-ext-desc"
+      className="mv-dialog w-[min(440px,calc(100vw-2rem))] rounded-2xl border border-white/15 bg-[#0b0b0b] p-6 text-white shadow-2xl"
+    >
+      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-white/10" aria-hidden="true">
+        <Icon d={ICONS.chat} className="h-5 w-5" />
+      </div>
+      <h1 id="mv-ext-title" className="text-[17px] font-black leading-snug">
+        로그인 도우미 확장을 설치해 주세요
+      </h1>
+      <div id="mv-ext-desc" className="mt-2 space-y-2 text-[13px] leading-relaxed text-white/65">
+        <p>
+          크롬 웹 스토어에서 <strong className="text-white">PLAN.B 멀티뷰 로그인 도우미</strong>를 설치하면 멀티뷰에서도 숲에 로그인된 상태로 방송을
+          보고, 채팅도 함께 할 수 있어요.
+        </p>
+        <p className="text-white/45">지금은 확장이 없어서 비로그인으로 보이고 채팅이 열리지 않아요. 설치한 뒤 이 페이지를 새로고침하면 바로 적용돼요.</p>
+      </div>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {/* 먼저 오는 이 링크에 처음 초점이 간다 */}
+        <a
+          href={EXTENSION_STORE_URL}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setVisitedStore(true)}
+          className="mv-press flex flex-1 items-center justify-center whitespace-nowrap rounded-full bg-white px-4 py-2.5 text-[13px] font-black text-black hover:bg-white/85"
+        >
+          크롬 웹 스토어에서 설치
+        </a>
+        {visitedStore ? (
+          <button
+            type="button"
+            onClick={() => location.reload()}
+            className="mv-press flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 px-4 py-2.5 text-[13px] font-bold hover:bg-white/10"
+          >
+            <Icon d={ICONS.refresh} className="h-4 w-4" />
+            설치했어요, 새로고침
+          </button>
+        ) : (
+          <form method="dialog" className="flex flex-1">
+            <button
+              type="submit"
+              className="mv-press flex flex-1 items-center justify-center whitespace-nowrap rounded-full border border-white/20 px-4 py-2.5 text-[13px] font-bold text-white/75 hover:bg-white/10 hover:text-white"
+            >
+              비로그인으로 보기
+            </button>
+          </form>
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -1029,6 +1131,8 @@ export default function MultiView() {
           </div>
         </aside>
       )}
+
+      <ExtensionNotice show={login === 'none'} />
 
       <p role="status" className="mv-visually-hidden">
         {announcement}
