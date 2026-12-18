@@ -1,0 +1,135 @@
+/* 주간 방송 일정표. 하루 폭이 넓어서 좌우로 스크롤하고, 이름 칸과 요일 이름은 왼쪽에 붙어 있다. */
+.sched {
+  --name: 120px;
+  --day: 360px;
+  --lane: calc(var(--day) * 7);
+  --tail: 18px;
+  --bg: #030303;
+}
+@media (max-width: 767px) {
+  .sched { --name: 84px; --day: 240px; }
+}
+
+.sched-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-bottom: 16px; }
+.sched-arrow {
+  display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.75);
+  transition: background-color .3s, color .3s;
+}
+.sched-arrow:not(:disabled):hover { background: #fff; color: #000; }
+.sched-arrow:disabled { opacity: .25; cursor: default; }
+.sched-arrow svg { width: 16px; height: 16px; }
+.sched-range { font-size: 17px; font-weight: 900; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
+.sched-thisweek {
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.2); padding: 6px 12px;
+  font-size: 11px; font-weight: 800; letter-spacing: .15em; color: rgba(255, 255, 255, 0.7);
+  transition: background-color .3s, color .3s;
+}
+.sched-thisweek:hover { background: #fff; color: #000; }
+.sched-status { font-size: 12px; color: rgba(255, 255, 255, 0.5); }
+.sched-status button { margin-left: 8px; text-decoration: underline; color: #fff; }
+.sched-legend { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: rgba(255, 255, 255, 0.55); }
+.sched-legend i {
+  display: inline-block; width: 22px; height: 10px; border-radius: 3px;
+  box-shadow: 0 0 0 2px #e11d2e, 0 0 8px rgba(225, 29, 46, 0.8);
+}
+@media (max-width: 767px) {
+  .sched-range { font-size: 14px; }
+  .sched-legend { margin-left: 0; width: 100%; }
+}
+
+.sched-grid {
+  position: relative; overflow-x: auto; overflow-y: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 24px; background: var(--bg);
+  overscroll-behavior-x: contain;
+}
+.sched-grid::-webkit-scrollbar { height: 10px; }
+.sched-grid::-webkit-scrollbar-track { background: rgba(255, 255, 255, 0.04); }
+.sched-grid::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 5px; }
+.sched-canvas { width: calc(var(--name) + var(--lane) + var(--tail)); padding: 6px 0 30px; }
+
+.sched-headrow, .sched-row { display: flex; }
+.sched-who {
+  position: sticky; left: 0; z-index: 6; align-self: stretch; flex: none; width: var(--name);
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 0 12px 0 20px; background: var(--bg);
+  font-size: 13px; font-weight: 800; white-space: nowrap;
+}
+.sched-who span { overflow: hidden; text-overflow: ellipsis; }
+.sched-who em { font-style: normal; font-size: 10px; font-weight: 700; color: rgba(255, 255, 255, 0.4); }
+@media (max-width: 767px) {
+  .sched-who { padding: 0 6px 0 12px; font-size: 11px; }
+  .sched-who em { display: none; }
+}
+
+.sched-days, .sched-lane { position: relative; flex: none; width: var(--lane); margin-right: var(--tail); }
+.sched-days { display: flex; height: 62px; }
+.sched-day { flex: 1; padding-top: 10px; }
+.sched-day-label {
+  position: sticky; left: calc(var(--name) + 16px); display: inline-block; padding-left: 14px; white-space: nowrap;
+}
+.sched-day-label b { font-size: 15px; margin-right: 6px; }
+.sched-day-label span { font-size: 11px; color: rgba(255, 255, 255, 0.4); }
+.sched-day.is-today b { color: #e11d2e; }
+.sched-day.is-today span { color: rgba(225, 29, 46, 0.8); }
+.sched-tick {
+  position: absolute; bottom: 2px; transform: translateX(-50%);
+  font-size: 10px; color: rgba(255, 255, 255, 0.25); pointer-events: none;
+}
+
+.sched-body { position: relative; }
+.sched-guides { position: absolute; top: 0; bottom: 0; left: var(--name); width: var(--lane); pointer-events: none; }
+.sched-hour, .sched-dayline { position: absolute; top: 0; bottom: 0; width: 1px; }
+.sched-hour { background: rgba(255, 255, 255, 0.04); }
+.sched-dayline { background: rgba(255, 255, 255, 0.12); }
+.sched-now { position: absolute; top: -8px; bottom: 0; width: 2px; margin-left: -1px; background: #e11d2e; z-index: 3; }
+.sched-now span {
+  position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font-size: 10px; font-weight: 800; color: #e11d2e;
+}
+
+.sched-group {
+  position: relative; z-index: 6; border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 10px; font-weight: 900; letter-spacing: .3em; color: rgba(255, 255, 255, 0.35);
+}
+.sched-group span {
+  position: sticky; left: 0; display: inline-block; width: var(--name); padding: 10px 20px 4px; background: var(--bg);
+}
+@media (max-width: 767px) {
+  .sched-group span { padding-left: 12px; }
+}
+.sched-row { height: 32px; }
+.sched-row:hover { background: rgba(255, 255, 255, 0.03); }
+.sched-lane { height: 32px; }
+/* 어느 요일로 스크롤해도 이름 옆에 보이도록 왼쪽에 붙인다 */
+.sched-empty {
+  position: sticky; left: calc(var(--name) + 8px); display: inline-block; margin: 9px 0 0 8px;
+  font-size: 10px; line-height: 14px; color: rgba(255, 255, 255, 0.25); white-space: nowrap; pointer-events: none;
+}
+
+.sched-bar {
+  position: absolute; top: 7px; height: 18px; min-width: 6px; padding: 0;
+  border-radius: 4px; box-shadow: inset 0 0 0 1.5px #fff; cursor: pointer;
+  transition: transform .15s;
+}
+.sched-bar:hover, .sched-bar.is-active { transform: scaleY(1.15); z-index: 4; }
+.sched-bar:focus-visible { outline: 2px solid #7df9ff; outline-offset: 2px; }
+.sched-bar.cut-start { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.sched-bar.cut-end { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.sched-bar.is-live {
+  box-shadow: inset 0 0 0 1.5px #fff, 0 0 0 2px #e11d2e, 0 0 12px rgba(225, 29, 46, 0.8);
+  border-top-right-radius: 0; border-bottom-right-radius: 0;
+}
+
+.sched-tip {
+  position: fixed; z-index: 60; width: 260px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; gap: 3px; padding: 10px 12px;
+  border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(20, 20, 20, 0.96);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+.sched-tip b { font-size: 12px; line-height: 1.35; word-break: break-all; }
+.sched-tip span { font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.sched-tip a { margin-top: 4px; font-size: 11px; font-weight: 800; color: #fff; text-decoration: underline; }
+.sched-tip .live { color: #ff4d5e; font-weight: 800; }
+
+.sched-hint { margin-top: 10px; text-align: center; font-size: 11px; letter-spacing: .1em; color: rgba(255, 255, 255, 0.35); }

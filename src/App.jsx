@@ -4,6 +4,7 @@ import StarBorder from './components/StarBorder';
 import ElectricBorder from './components/ElectricBorder';
 import { isChzzkId, liveUrl, channelUrl } from '../lib/platform';
 import { GROUPS, MEMBERS } from '../lib/roster';
+import WeeklySchedule from './schedule/WeeklySchedule';
 
 const CATEGORY_OPTIONS = GROUPS.map(({ key, label }) => ({ key, label }));
 
@@ -161,6 +162,13 @@ const StarIcon = ({ filled }) => (
       strokeWidth="2"
       strokeLinejoin="round"
     />
+  </svg>
+);
+
+const CalendarIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5 md:h-6 md:w-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
   </svg>
 );
 
@@ -326,6 +334,7 @@ const App = () => {
   const [offlinePostsById, setOfflinePostsById] = useState({});
   const [loading, setLoading] = useState(true);
   const [showAllStreamers, setShowAllStreamers] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
@@ -476,8 +485,14 @@ const App = () => {
     setShowAllStreamers(true);
   }, []);
 
+  // LIVE NOW로 돌아가면 일정표도 닫는다 (달력 버튼은 ALL에서만 보인다)
   const toggleDisplayMode = useCallback(() => {
     setShowAllStreamers(showAll => !showAll);
+    setScheduleOpen(false);
+  }, []);
+
+  const toggleSchedule = useCallback(() => {
+    setScheduleOpen(open => !open);
   }, []);
 
   // 로고를 누르면 지금 방송 중인 멤버 중 한 명을 골라 새 탭으로 연다 (카테고리 필터와 무관).
@@ -550,8 +565,25 @@ const App = () => {
               <GlitteringLogo sizeClass="w-[200px] md:w-[300px]" />
             </button>
             {/* 넓은 화면에서는 LIVE NOW만 배치에 참여해 원래 자리를 지키고, MULTI VIEW는 그 바로 아래에 띄워 둔다.
-                좁은 화면(세로 배치)에서는 LIVE NOW 아래에 그대로 쌓인다. */}
+                좁은 화면(세로 배치)에서는 LIVE NOW 아래에 그대로 쌓인다. 달력 버튼은 ALL일 때만 LIVE NOW 왼쪽에 붙는다. */}
             <div className="relative flex flex-col items-center gap-3 md:block">
+            <div className="flex items-center gap-3">
+            {showAllStreamers && (
+              <button
+                type="button"
+                onClick={toggleSchedule}
+                aria-pressed={scheduleOpen}
+                aria-label={scheduleOpen ? '방송 카드로 돌아가기' : '주간 방송 일정 보기'}
+                title={scheduleOpen ? '카드 보기' : '주간 방송 일정'}
+                className={`flex h-[52px] w-[52px] flex-none items-center justify-center rounded-full border backdrop-blur-md transition-colors duration-300 md:h-[58px] md:w-[58px] ${
+                  scheduleOpen
+                    ? 'border-white bg-white text-black'
+                    : 'border-white/20 bg-white/5 text-white hover:bg-white hover:text-black'
+                }`}
+              >
+                <CalendarIcon />
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleDisplayMode}
@@ -571,10 +603,11 @@ const App = () => {
                 All
               </span>
             </button>
+            </div>
             {/* 멀티뷰는 별도 페이지(multiview.html). 지금 방송 중인 멤버를 최대 4명까지 한 화면에 띄운다. 넓은 화면에서만 보인다. */}
             <a
               href="multiview.html"
-              className="hidden h-[52px] w-44 items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:absolute md:left-0 md:top-full md:mt-4 md:flex border border-white/20 bg-white/5 px-4 text-xs font-black uppercase tracking-[0.25em] backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
+              className="hidden h-[52px] w-44 items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:absolute md:right-0 md:top-full md:mt-4 md:flex border border-white/20 bg-white/5 px-4 text-xs font-black uppercase tracking-[0.25em] backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
             >
               <span className="grid grid-cols-2 gap-[2px]" aria-hidden="true">
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-current"></span>
@@ -588,7 +621,9 @@ const App = () => {
           </div>
           
           {/* 모바일에서 grid-cols-2 적용 */}
-          {displayedStreamers.length === 0 ? (
+          {showAllStreamers && scheduleOpen ? (
+            <WeeklySchedule streamers={streamerStatuses} selectedCategories={selectedCategories} />
+          ) : displayedStreamers.length === 0 ? (
             <div className="flex min-h-[40vh] flex-col items-center justify-center gap-6 text-center">
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
               <p className="text-white/70 tracking-[0.4em] md:tracking-[0.8em] text-sm md:text-lg font-black uppercase leading-relaxed">
