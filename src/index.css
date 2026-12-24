@@ -1,3 +1,87 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* 인턴 지망생 버튼: 무지갯빛 테두리가 돌고, 빛 줄기가 지나가고, 별이 깜빡인다 */
+.intern-btn {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 9999px;
+  border: 1.5px solid transparent;
+  color: #fff;
+  background:
+    linear-gradient(#0a0a0a, #0a0a0a) padding-box,
+    linear-gradient(110deg, #ff9ad5, #ffe27a, #8ef0ff, #c9a6ff, #ff9ad5) border-box;
+  background-size: 100% 100%, 300% 100%;
+  box-shadow: 0 0 18px rgba(255, 170, 230, 0.28), 0 0 34px rgba(142, 240, 255, 0.12);
+  animation: intern-border 6s linear infinite;
+  transition: box-shadow 0.3s, transform 0.3s;
+}
+.intern-btn:hover { box-shadow: 0 0 24px rgba(255, 170, 230, 0.5), 0 0 44px rgba(142, 240, 255, 0.25); transform: translateY(-1px); }
+.intern-btn:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.intern-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.28) 48%, rgba(255, 240, 200, 0.4) 50%, transparent 68%);
+  transform: translateX(-120%);
+  animation: intern-shine 3.4s ease-in-out infinite;
+}
+.intern-label {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.35em;
+  padding-left: 0.35em;
+  background: linear-gradient(110deg, #fff 20%, #ffe9a8 40%, #ffd1ee 60%, #fff 80%);
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: intern-flow 4s linear infinite;
+}
+@media (min-width: 768px) { .intern-label { font-size: 14px; letter-spacing: 0.5em; padding-left: 0.5em; } }
+.intern-spark {
+  position: absolute;
+  z-index: 1;
+  font-size: 10px;
+  line-height: 1;
+  color: #fff6c9;
+  text-shadow: 0 0 6px #ffe27a, 0 0 10px #ff9ad5;
+  pointer-events: none;
+  animation: intern-twinkle 2.6s ease-in-out infinite;
+}
+.intern-spark.small { font-size: 7px; }
+/* 켜진 상태: 무지갯빛으로 꽉 채우고 글자는 검정 */
+.intern-btn.is-on {
+  background:
+    linear-gradient(110deg, #ffc2e6, #fff0b3, #c4f7ff, #e2d1ff, #ffc2e6) padding-box,
+    linear-gradient(110deg, #ff9ad5, #ffe27a, #8ef0ff, #c9a6ff, #ff9ad5) border-box;
+  background-size: 300% 100%, 300% 100%;
+  animation-name: intern-fill;
+}
+.intern-btn.is-on .intern-label { background: none; color: #111; }
+.intern-btn.is-on .intern-spark { color: #fff; text-shadow: 0 0 6px #ff9ad5; }
+.intern-heading {
+  background: linear-gradient(110deg, #ff9ad5, #ffe27a, #8ef0ff, #c9a6ff, #ff9ad5);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: intern-flow 6s linear infinite;
+}
+@keyframes intern-border { to { background-position: 0 0, 300% 0; } }
+@keyframes intern-flow { to { background-position: 300% 0; } }
+@keyframes intern-fill { to { background-position: 300% 0, 300% 0; } }
+@keyframes intern-shine { 0%, 35% { transform: translateX(-120%); } 75%, 100% { transform: translateX(120%); } }
+@keyframes intern-twinkle {
+  0%, 100% { opacity: 0.15; transform: scale(0.6) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.15) rotate(45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intern-btn, .intern-btn::before, .intern-label, .intern-spark, .intern-heading { animation: none; }
+}

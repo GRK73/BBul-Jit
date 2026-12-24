@@ -3,7 +3,7 @@ import axios from 'axios';
 import StarBorder from './components/StarBorder';
 import ElectricBorder from './components/ElectricBorder';
 import { isChzzkId, liveUrl, channelUrl } from '../lib/platform';
-import { GROUPS, MEMBERS } from '../lib/roster';
+import { GROUPS, MEMBERS, INTERN_MEMBERS, rosterOf } from '../lib/roster';
 import WeeklySchedule from './schedule/WeeklySchedule';
 
 const CATEGORY_OPTIONS = GROUPS.map(({ key, label }) => ({ key, label }));
@@ -14,7 +14,7 @@ const PINNED_KEY = 'planb:pinned';
 const readPinnedIds = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(PINNED_KEY) || '[]');
-    return Array.isArray(saved) ? saved.filter(id => id in MEMBERS) : [];
+    return Array.isArray(saved) ? saved.filter(id => id in MEMBERS || id in INTERN_MEMBERS) : [];
   } catch {
     return [];
   }
@@ -170,6 +170,23 @@ const CalendarIcon = () => (
     <rect x="3.5" y="5" width="17" height="15" rx="2.5" />
     <path d="M3.5 10h17M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
   </svg>
+);
+
+// 인턴 지망생 목록으로 바꾸는 버튼. 반짝이는 테두리·빛 줄기·별은 index.css의 .intern-btn
+const InternButton = ({ active, onClick, className = '' }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    aria-label={active ? 'BIP 멤버 목록으로 돌아가기' : '인턴 지망생 목록 보기'}
+    className={`intern-btn ${active ? 'is-on' : ''} h-[52px] w-44 md:h-[58px] md:w-60 ${className}`}
+  >
+    <span className="intern-spark" style={{ left: '14%', top: '22%', animationDelay: '0s' }} aria-hidden="true">✦</span>
+    <span className="intern-spark" style={{ left: '84%', top: '18%', animationDelay: '.7s' }} aria-hidden="true">✦</span>
+    <span className="intern-spark small" style={{ left: '76%', top: '68%', animationDelay: '1.3s' }} aria-hidden="true">✦</span>
+    <span className="intern-spark small" style={{ left: '22%', top: '70%', animationDelay: '1.9s' }} aria-hidden="true">✦</span>
+    <span className="intern-label">인턴 지망생</span>
+  </button>
 );
 
 const ThumbChip = ({ className = '', children }) => (
@@ -329,8 +346,14 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
   );
 });
 
+// 'main' = BIP 멤버(lib/roster.js GROUPS), 'interns' = 인턴 지망생(INTERN_GROUP).
+// 목록마다 따로 받고, 지금 보고 있는 목록만 주기적으로 갱신한다.
+const PROFILE_REFRESH = 600000;
+const rosterParams = roster => (roster === 'main' ? undefined : { roster });
+
 const App = () => {
-  const [streamerStatuses, setStreamerStatuses] = useState([]);
+  const [rosterKey, setRosterKey] = useState('main');
+  const [statusesByRoster, setStatusesByRoster] = useState({ main: [], interns: null });
   const [offlinePostsById, setOfflinePostsById] = useState({});
   const [loading, setLoading] = useState(true);
   const [showAllStreamers, setShowAllStreamers] = useState(false);
@@ -338,6 +361,10 @@ const App = () => {
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
+
+  const internMode = rosterKey === 'interns';
+  const rosterMembers = rosterOf(rosterKey);
+  const streamerStatuses = statusesByRoster[rosterKey] || [];
 
   const togglePin = useCallback(id => {
     setPinnedIds(current => {
@@ -349,12 +376,15 @@ const App = () => {
 
   // 자주 바뀌는 값(/api/status)과 잘 안 바뀌는 값(/api/profiles)을 분리해서 받는다.
   // status는 1분, profiles는 10분 주기. 둘 다 요청 1회씩이라 스트리머가 늘어도 부담이 없다.
-  const profilesRef = React.useRef({});
+  const profilesRef = React.useRef({ main: {}, interns: {} });
+  const profilesLoadedAt = React.useRef({ main: 0, interns: 0 });
 
-  const merge = useCallback((list, profiles) => {
+  const merge = useCallback((list, roster) => {
     const cacheBust = Date.now();
+    const members = rosterOf(roster);
+    const profiles = profilesRef.current[roster] || {};
     return list.map(s => {
-      const info = MEMBERS[s.id] || {};
+      const info = members[s.id] || {};
       const prof = profiles[s.id] || {};
       return {
         ...s,
@@ -367,45 +397,51 @@ const App = () => {
     });
   }, []);
 
-  const loadProfiles = useCallback(async () => {
+  const loadProfiles = useCallback(async roster => {
+    profilesLoadedAt.current[roster] = Date.now();
     try {
-      const res = await axios.get('/api/profiles', { timeout: 20000 });
-      profilesRef.current = res.data?.profiles || {};
-      setStreamerStatuses(current =>
-        current.length ? merge(current, profilesRef.current) : current
+      const res = await axios.get('/api/profiles', { params: rosterParams(roster), timeout: 20000 });
+      profilesRef.current[roster] = res.data?.profiles || {};
+      setStatusesByRoster(current =>
+        current[roster]?.length ? { ...current, [roster]: merge(current[roster], roster) } : current
       );
     } catch (e) {
+      profilesLoadedAt.current[roster] = 0;
       console.error(e);
     }
   }, [merge]);
 
-  const checkAllStatus = useCallback(async () => {
+  const checkAllStatus = useCallback(async roster => {
     try {
-      const res = await axios.get('/api/status', { timeout: 15000 });
+      const res = await axios.get('/api/status', { params: rosterParams(roster), timeout: 15000 });
       const list = res.data?.streamers || [];
-      if (list.length) setStreamerStatuses(merge(list, profilesRef.current));
+      if (list.length) setStatusesByRoster(current => ({ ...current, [roster]: merge(list, roster) }));
     } catch (e) {
       console.error(e);
+      setStatusesByRoster(current => (current[roster] ? current : { ...current, [roster]: [] }));
     } finally {
-      setLoading(false);
+      if (roster === 'main') setLoading(false);
     }
   }, [merge]);
 
   useEffect(() => {
-    loadProfiles();
-    checkAllStatus();
+    const refreshProfiles = () => {
+      if (Date.now() - profilesLoadedAt.current[rosterKey] >= PROFILE_REFRESH) loadProfiles(rosterKey);
+    };
+    refreshProfiles();
+    checkAllStatus(rosterKey);
 
     // 백그라운드 탭에서는 폴링하지 않는다. 열어두고 잊은 탭이 요청을 계속 쓰는 걸 막는다.
     const statusTimer = setInterval(() => {
-      if (!document.hidden) checkAllStatus();
+      if (!document.hidden) checkAllStatus(rosterKey);
     }, 60000);
     const profileTimer = setInterval(() => {
-      if (!document.hidden) loadProfiles();
-    }, 600000);
+      if (!document.hidden) refreshProfiles();
+    }, PROFILE_REFRESH);
 
     // 탭으로 돌아오면 즉시 갱신해서 오래된 화면을 보여주지 않는다.
     const onVisibility = () => {
-      if (!document.hidden) checkAllStatus();
+      if (!document.hidden) checkAllStatus(rosterKey);
     };
     document.addEventListener('visibilitychange', onVisibility);
 
@@ -414,7 +450,7 @@ const App = () => {
       clearInterval(profileTimer);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [checkAllStatus, loadProfiles]);
+  }, [rosterKey, checkAllStatus, loadProfiles]);
 
   const liveStreamers = useMemo(() => {
     return streamerStatuses.filter(streamer => streamer.isLive);
@@ -423,7 +459,8 @@ const App = () => {
   const displayedStreamers = useMemo(() => {
     return streamerStatuses
       .filter(streamer => (
-        selectedCategories.includes(streamer.categoryKey) &&
+        // 카테고리 메뉴는 BIP 멤버에만 적용된다
+        (internMode || selectedCategories.includes(streamer.categoryKey)) &&
         (showAllStreamers || streamer.isLive)
       ))
       .sort((a, b) => {
@@ -431,9 +468,9 @@ const App = () => {
         const aPinned = pinnedIds.includes(a.id);
         if (aPinned !== pinnedIds.includes(b.id)) return aPinned ? -1 : 1;
         if (showAllStreamers && a.isLive !== b.isLive) return a.isLive ? -1 : 1;
-        return (MEMBERS[a.id]?.order ?? 0) - (MEMBERS[b.id]?.order ?? 0);
+        return (rosterMembers[a.id]?.order ?? 0) - (rosterMembers[b.id]?.order ?? 0);
       });
-  }, [streamerStatuses, selectedCategories, showAllStreamers, pinnedIds]);
+  }, [streamerStatuses, internMode, rosterMembers, selectedCategories, showAllStreamers, pinnedIds]);
 
   // 게시판 조회도 서버로 옮긴다. 메뉴 수만큼 나가던 요청이 1회가 되고,
   // 응답은 엣지에서 5분간 캐시되므로 같은 스트리머를 여러 명이 열어도 원본은 한 번만 간다.
@@ -495,6 +532,13 @@ const App = () => {
     setScheduleOpen(open => !open);
   }, []);
 
+  // 인턴 지망생 목록은 일정표·카테고리 메뉴가 없다
+  const toggleInterns = useCallback(() => {
+    setRosterKey(current => (current === 'interns' ? 'main' : 'interns'));
+    setScheduleOpen(false);
+    setCategoryMenuOpen(false);
+  }, []);
+
   // 로고를 누르면 지금 방송 중인 멤버 중 한 명을 골라 새 탭으로 연다 (카테고리 필터와 무관).
   const openRandomLive = useCallback(() => {
     if (liveStreamers.length === 0) return;
@@ -529,10 +573,12 @@ const App = () => {
     </div>
   );
 
+  const internsLoading = internMode && statusesByRoster.interns === null;
+
   return (
     <div className="min-h-screen bg-black text-white font-sans overflow-x-hidden selection:bg-white selection:text-black">
-      {categoryFilter}
-      {liveStreamers.length === 0 && !showAllStreamers ? (
+      {!internMode && categoryFilter}
+      {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
         // [OFFLINE MODE]
         <div className="h-screen flex flex-col items-center justify-center px-6">
           <div className="scale-90 md:scale-100">
@@ -568,7 +614,7 @@ const App = () => {
                 좁은 화면(세로 배치)에서는 LIVE NOW 아래에 그대로 쌓인다. 달력 버튼은 ALL일 때만 LIVE NOW 왼쪽에 붙는다. */}
             <div className="relative flex flex-col items-center gap-3 md:block">
             <div className="flex items-center gap-3">
-            {showAllStreamers && (
+            {showAllStreamers && !internMode && (
               <button
                 type="button"
                 onClick={toggleSchedule}
@@ -604,10 +650,13 @@ const App = () => {
               </span>
             </button>
             </div>
+            {/* 넓은 화면에서는 LIVE NOW 아래에 인턴 지망생, 그 아래에 MULTI VIEW를 띄워 둔다 */}
+            <div className="flex flex-col items-center gap-4 md:absolute md:right-0 md:top-full md:mt-4">
+            <InternButton active={internMode} onClick={toggleInterns} />
             {/* 멀티뷰는 별도 페이지(multiview.html). 지금 방송 중인 멤버를 최대 4명까지 한 화면에 띄운다. 넓은 화면에서만 보인다. */}
             <a
               href="multiview.html"
-              className="hidden h-[52px] w-44 items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:absolute md:right-0 md:top-full md:mt-4 md:flex border border-white/20 bg-white/5 px-4 text-xs font-black uppercase tracking-[0.25em] backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
+              className="hidden h-[52px] w-44 items-center justify-center gap-2.5 whitespace-nowrap rounded-full md:flex border border-white/20 bg-white/5 px-4 text-xs font-black uppercase tracking-[0.25em] backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60 md:gap-3 md:text-sm md:tracking-[0.4em]"
             >
               <span className="grid grid-cols-2 gap-[2px]" aria-hidden="true">
                 <span className="h-1.5 w-1.5 rounded-[1px] bg-current"></span>
@@ -618,16 +667,26 @@ const App = () => {
               <span>Multi View</span>
             </a>
             </div>
+            </div>
           </div>
           
           {/* 모바일에서 grid-cols-2 적용 */}
-          {showAllStreamers && scheduleOpen ? (
-            <WeeklySchedule streamers={streamerStatuses} selectedCategories={selectedCategories} />
+          {internMode && (
+            <p className="intern-heading mb-8 md:mb-14 text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
+              ✦ INTERN CANDIDATES ✦
+            </p>
+          )}
+          {showAllStreamers && scheduleOpen && !internMode ? (
+            <WeeklySchedule streamers={statusesByRoster.main} selectedCategories={selectedCategories} />
           ) : displayedStreamers.length === 0 ? (
             <div className="flex min-h-[40vh] flex-col items-center justify-center gap-6 text-center">
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
-              <p className="text-white/70 tracking-[0.4em] md:tracking-[0.8em] text-sm md:text-lg font-black uppercase leading-relaxed">
-                {showAllStreamers ? 'No Selected Categories' : 'Selected'}<br className="md:hidden" /> {showAllStreamers ? 'Visible' : 'Categories Offline'}
+              <p className={`text-white/70 tracking-[0.4em] md:tracking-[0.8em] text-sm md:text-lg font-black uppercase leading-relaxed ${internsLoading ? 'animate-pulse' : ''}`}>
+                {internsLoading ? 'Loading' : internMode ? (
+                  <>Interns<br className="md:hidden" /> Currently Offline</>
+                ) : (
+                  <>{showAllStreamers ? 'No Selected Categories' : 'Selected'}<br className="md:hidden" /> {showAllStreamers ? 'Visible' : 'Categories Offline'}</>
+                )}
               </p>
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
             </div>

@@ -2,7 +2,7 @@
 // 10분 캐시. 클라이언트도 최초 1회만 부르면 되므로 /api/status와 주기를 분리했다.
 
 import { isChzzkId } from '../lib/platform.js';
-import { ALL_STREAMER_IDS } from '../lib/roster.js';
+import { rosterOf } from '../lib/roster.js';
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -90,9 +90,10 @@ async function loadProfile(bjid) {
   };
 }
 
+// ?roster=interns 이면 인턴 지망생 목록만 받는다 (lib/roster.js의 ROSTERS)
 export default async function handler(req, res) {
   try {
-    const list = await Promise.all(ALL_STREAMER_IDS.map(loadProfile));
+    const list = await Promise.all(Object.keys(rosterOf(req.query?.roster)).map(loadProfile));
 
     const byId = {};
     for (const p of list) byId[p.id] = p;

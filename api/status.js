@@ -3,7 +3,7 @@
 // 이렇게 나눠야 이 함수가 Hobby 플랜의 10초 타임아웃 안에서 안정적으로 끝난다.
 
 import { isChzzkId } from '../lib/platform.js';
-import { ALL_STREAMER_IDS, MEMBERS } from '../lib/roster.js';
+import { rosterOf } from '../lib/roster.js';
 
 const USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -68,10 +68,10 @@ async function checkChzzk(channelId, base) {
   };
 }
 
-async function checkOne(bjid) {
+async function checkOne(bjid, members) {
   const base = {
     id: bjid,
-    categoryKey: MEMBERS[bjid].groupKey,
+    categoryKey: members[bjid].groupKey,
     isLive: false,
     title: '',
     viewer: 'OFFLINE',
@@ -137,9 +137,11 @@ async function fillViewerCounts(list) {
   );
 }
 
+// ?roster=interns 이면 인턴 지망생 목록만 확인한다 (lib/roster.js의 ROSTERS)
 export default async function handler(req, res) {
   try {
-    const list = await Promise.all(ALL_STREAMER_IDS.map(checkOne));
+    const members = rosterOf(req.query?.roster);
+    const list = await Promise.all(Object.keys(members).map(id => checkOne(id, members)));
     await fillViewerCounts(list);
 
     res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
