@@ -86,6 +86,13 @@
   .intern-btn, .intern-btn::before, .intern-label, .intern-spark, .intern-heading { animation: none; }
 }
 
+/* 왼쪽·아래 간격을 같게 둔다. 카드 옆 여백((100vw - 1152px) / 2)의 가운데에 64px 버튼이 오도록 하되 16~40px로 제한한다. */
+.overview-float {
+  --edge: clamp(16px, calc(25vw - 320px), 40px);
+  left: var(--edge);
+  bottom: var(--edge);
+}
+
 /* 인턴 지망생 카드 배치: 방송 중 카드는 두 줄, 오프라인 카드는 한 줄을 차지한다.
    한 줄 높이 = (방송 중 카드 높이 - 줄 간격) / 2 라서 오프라인 두 장이 방송 중 한 장과 딱 맞는다.
    방송 중 카드 높이 = 16:9 썸네일(카드 폭 기준) + 나머지(--card-rest). 카드 여백을 바꾸면 --card-rest도 맞춘다. */

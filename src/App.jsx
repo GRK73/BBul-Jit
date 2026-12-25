@@ -733,12 +733,12 @@ const App = () => {
   return (
     <div className="min-h-screen bg-black text-white font-sans overflow-x-hidden selection:bg-white selection:text-black">
       {!internMode && categoryFilter}
-      {/* 넓은 화면에서는 왼쪽 여백에 떠 있어서 스크롤 중에도 누를 수 있다. 여백이 가장 좁을 때(64px)도 카드를 가리지 않는 폭이다. */}
+      {/* 넓은 화면에서는 왼쪽 아래에 떠 있어서 스크롤 중에도 누를 수 있다. 위치는 index.css의 .overview-float */}
       {internMode && (
         <OverviewButton
           active={internOverview}
           onClick={toggleInternOverview}
-          className="fixed bottom-6 left-1 z-50 hidden w-14 flex-col gap-2 rounded-2xl py-3.5 text-[11px] leading-[1.35] shadow-2xl backdrop-blur-md md:flex min-[1366px]:left-6"
+          className="overview-float fixed z-50 hidden h-16 w-16 flex-col gap-1.5 rounded-2xl text-[11px] leading-[1.25] shadow-2xl backdrop-blur-md md:flex"
         />
       )}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
