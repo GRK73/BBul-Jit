@@ -460,11 +460,11 @@ const InternOverview = React.memo(({ streamers }) => (
             </span>
           )}
           <a
-            href={channelUrl(streamer.id)}
+            href={streamer.isLive ? liveUrl(streamer.id) : channelUrl(streamer.id)}
             target="_blank"
             rel="noreferrer"
-            aria-label={`${streamer.nick} ${platform.name} 채널`}
-            title={`${platform.name} 채널`}
+            aria-label={`${streamer.nick} ${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
+            title={`${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
             className="ml-auto flex h-8 w-8 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
           >
             <img src={platform.icon} alt="" className="h-6 w-6 rounded-md" />
@@ -496,7 +496,7 @@ const App = () => {
   const [loading, setLoading] = useState(true);
   const [showAllMembers, setShowAllMembers] = useState(false); // BIP 멤버 화면의 LIVE NOW(false) / ALL(true)
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [internOverview, setInternOverview] = useState(false);
+  const [internOverview, setInternOverview] = useState(true);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
@@ -680,6 +680,7 @@ const App = () => {
   // 인턴 지망생 목록은 일정표·카테고리 메뉴가 없다
   const toggleInterns = useCallback(() => {
     setRosterKey(current => (current === 'interns' ? 'main' : 'interns'));
+    setInternOverview(true); // 들어갈 때마다 한눈에 보기부터 보여준다
     setScheduleOpen(false);
     setCategoryMenuOpen(false);
   }, []);
