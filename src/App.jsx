@@ -195,6 +195,25 @@ const ThumbChip = ({ className = '', children }) => (
   </span>
 );
 
+// 프로필 사진 원본은 한 장에 몇 MB까지 가서 작은 크기로 받는다. 작은 사진이 없으면 원본, 그것도 안 되면 이름 첫 글자.
+const smallAvatar = url => {
+  if (url.includes('pstatic.net')) return `${url}${url.includes('?') ? '&' : '?'}type=f120_120_na`;
+  const soop = url.match(/^https:\/\/profile\.img\.sooplive\.co\.kr\/LOGO\/(\w+)\/(\w+)\/\2\.jpg/);
+  return soop ? `https://profile.img.sooplive.co.kr/LOGO/${soop[1]}/${soop[2]}/m/${soop[2]}.webp` : url;
+};
+
+const Avatar = ({ url, name, className = '' }) => {
+  const sources = url ? [...new Set([smallAvatar(url), url])] : [];
+  const [failed, setFailed] = useState(0);
+  return (
+    <span className={`flex flex-none items-center justify-center overflow-hidden rounded-full bg-[#1a1a1a] font-black text-white/50 ${className}`} aria-hidden="true">
+      {sources[failed]
+        ? <img src={sources[failed]} alt="" loading="lazy" onError={() => setFailed(count => count + 1)} className="h-full w-full object-cover" />
+        : name.slice(0, 1)}
+    </span>
+  );
+};
+
 const CARD_BUTTON = 'flex min-w-0 flex-1 items-center justify-center whitespace-nowrap py-3 md:py-5 border border-white/10 bg-white/5 text-white/80 hover:bg-white hover:text-black font-black transition-all duration-500 rounded-lg md:rounded-2xl';
 
 const APPLY_TEXT = 'text-[10px] leading-[12px] md:text-[13px] md:leading-[15px] tracking-[0.1em] md:tracking-[0.2em]';
@@ -264,6 +283,12 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
             </ThumbChip>
           )}
         </div>
+        {/* 인턴 지망생만: 썸네일 아래쪽 경계에 걸치는 프로필 사진. 카드 높이는 그대로다 */}
+        {streamer.applyUrl && (
+          <div className="relative z-10 h-0">
+            <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="absolute left-4 -top-7 h-10 w-10 text-sm ring-2 ring-[#030303] md:left-10 md:-top-10 md:h-16 md:w-16 md:text-2xl md:ring-4" />
+          </div>
+        )}
         {/* 오프라인 게시글 오버레이(z-20) 위에 떠야 호버 중에도 누를 수 있다 */}
         <button
           type="button"
@@ -369,17 +394,15 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
 // 오프라인 인턴 지망생 카드: 썸네일 없이 절반 높이. 두 장을 쌓으면 방송 중 카드 한 장과 높이가 같다 (index.css의 .intern-grid)
 const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
   <div className="intern-off flex h-full w-full flex-col justify-between overflow-hidden rounded-[1.5rem] md:rounded-[2rem] border border-white/10 bg-[#030303] px-4 py-3 md:px-8 md:py-7 shadow-2xl">
-    <div className="min-w-0">
-      <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <h3 className="min-w-0 flex-1 truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
-        {isChzzkId(streamer.id) && (
-          <span className="flex-shrink-0 text-[10px] md:text-sm text-white/40 font-bold">CHZZK</span>
-        )}
+    <div className="flex min-w-0 items-center gap-2 md:gap-4">
+      <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-9 w-9 text-sm md:h-14 md:w-14 md:text-xl" />
+      <div className="min-w-0 flex-1">
+        <h3 className="truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
+        <p className="truncate text-[9px] leading-3 md:mt-1 md:text-xs text-white/40">
+          <span className="font-black tracking-[0.1em] md:tracking-[0.2em]">OFFLINE{isChzzkId(streamer.id) && ' · CHZZK'}</span>
+          {streamer.replay?.title && <span className="ml-2 hidden italic md:inline">{streamer.replay.title}</span>}
+        </p>
       </div>
-      <p className="mt-1 md:mt-3 truncate text-[9px] leading-3 md:text-xs text-white/40">
-        <span className="font-black tracking-[0.2em]">OFFLINE</span>
-        {streamer.replay?.title && <span className="ml-2 italic">{streamer.replay.title}</span>}
-      </p>
     </div>
     <div className="flex gap-2 md:gap-3">
       <a
@@ -456,6 +479,7 @@ const App = () => {
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
         applyUrl: info.applyUrl || '',
+        avatar: prof.thumb || '',
         replay: prof.replay || null,
         // 라이브 썸네일만 매번 새로 받는다(응답 캐시는 살려야 하므로 여기서 붙인다).
         thumb: s.isLive && s.thumb ? `${s.thumb}?v=${cacheBust}` : prof.thumb || ''
