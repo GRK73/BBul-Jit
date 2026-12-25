@@ -327,7 +327,7 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
               href={cardHref}
               target="_blank"
               rel="noreferrer"
-              className={`${CARD_BUTTON} text-[8px] md:text-[10px] tracking-[0.1em] md:tracking-[0.2em] uppercase font-planb`}
+              className={`${CARD_BUTTON} text-[8px] md:text-[10px] ${streamer.applyUrl ? 'tracking-normal' : 'tracking-[0.1em]'} md:tracking-[0.2em] uppercase font-planb`}
             >
               {buttonLabel}
             </a>
@@ -393,7 +393,7 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
       <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-9 w-9 text-sm md:h-14 md:w-14 md:text-xl" />
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
-        <p className="truncate text-[9px] leading-3 md:mt-1 md:text-xs font-black tracking-[0.1em] md:tracking-[0.2em] text-white/40">
+        <p className="truncate text-[8px] leading-3 md:mt-1 md:text-xs font-black tracking-normal md:tracking-[0.08em] text-white/40">
           OFFLINE · {isChzzkId(streamer.id) ? 'CHZZK' : 'SOOP'}
         </p>
       </div>
