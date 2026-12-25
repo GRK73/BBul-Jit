@@ -738,7 +738,7 @@ const App = () => {
         <OverviewButton
           active={internOverview}
           onClick={toggleInternOverview}
-          className="fixed left-1 top-1/2 z-50 hidden w-14 -translate-y-1/2 flex-col gap-2 rounded-2xl py-3.5 text-[11px] leading-[1.35] shadow-2xl backdrop-blur-md md:flex min-[1366px]:left-6"
+          className="fixed bottom-6 left-1 z-50 hidden w-14 flex-col gap-2 rounded-2xl py-3.5 text-[11px] leading-[1.35] shadow-2xl backdrop-blur-md md:flex min-[1366px]:left-6"
         />
       )}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
