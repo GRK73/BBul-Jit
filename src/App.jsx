@@ -426,6 +426,25 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
   </div>
 ));
 
+// 휴대폰에서는 제목 아래, 넓은 화면에서는 왼쪽에 떠 있는 "한눈에 보기" 버튼 (모양은 className으로)
+const OverviewButton = ({ active, onClick, className }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={`items-center justify-center border font-black transition-colors duration-300 ${
+      active ? 'border-white bg-white text-black' : 'border-white/20 bg-black/70 text-white hover:bg-white hover:text-black'
+    } ${className}`}
+  >
+    <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
+      <span className="h-[2px] rounded-full bg-current"></span>
+      <span className="h-[2px] rounded-full bg-current"></span>
+      <span className="h-[2px] rounded-full bg-current"></span>
+    </span>
+    <span>한눈에 <br className="hidden md:block" />보기</span>
+  </button>
+);
+
 // 인턴 지망생 "한눈에 보기": 사진 · 이름 · 채널(플랫폼 아이콘) · 지원서만 한 줄에 담은 목록
 const InternOverview = React.memo(({ streamers }) => (
   <ul className="intern-overview grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-2 lg:grid-cols-3 lg:gap-x-4">
@@ -663,6 +682,16 @@ const App = () => {
     setCategoryMenuOpen(false);
   }, []);
 
+  // 스크롤을 내린 채로 바꾸면 목록 길이가 달라져 엉뚱한 곳이 보이므로 목록 맨 위로 올린다
+  const internTopRef = React.useRef(null);
+  const toggleInternOverview = useCallback(() => {
+    setInternOverview(open => !open);
+    requestAnimationFrame(() => {
+      const top = internTopRef.current;
+      if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView();
+    });
+  }, []);
+
   // 로고를 누르면 지금 방송 중인 멤버 중 한 명을 골라 새 탭으로 연다 (카테고리 필터와 무관).
   const openRandomLive = useCallback(() => {
     if (liveStreamers.length === 0) return;
@@ -702,6 +731,14 @@ const App = () => {
   return (
     <div className="min-h-screen bg-black text-white font-sans overflow-x-hidden selection:bg-white selection:text-black">
       {!internMode && categoryFilter}
+      {/* 넓은 화면에서는 왼쪽 여백에 떠 있어서 스크롤 중에도 누를 수 있다. 여백이 가장 좁을 때(64px)도 카드를 가리지 않는 폭이다. */}
+      {internMode && (
+        <OverviewButton
+          active={internOverview}
+          onClick={toggleInternOverview}
+          className="fixed left-1 top-1/2 z-50 hidden w-14 -translate-y-1/2 flex-col gap-2 rounded-2xl py-3.5 text-[11px] leading-[1.35] shadow-2xl backdrop-blur-md md:flex min-[1366px]:left-6"
+        />
+      )}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
         // [OFFLINE MODE]
         <div className="h-screen flex flex-col items-center justify-center px-6">
@@ -796,27 +833,15 @@ const App = () => {
           
           {/* 모바일에서 grid-cols-2 적용 */}
           {internMode && (
-            <div className="mb-8 md:mb-12 flex flex-col items-center gap-4 md:gap-6">
+            <div ref={internTopRef} className="mb-8 md:mb-14 flex scroll-mt-8 flex-col items-center gap-4">
               <p className="intern-heading text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
                 ✦ INTERN CANDIDATES ✦
               </p>
-              <button
-                type="button"
-                onClick={() => setInternOverview(open => !open)}
-                aria-pressed={internOverview}
-                className={`flex h-10 items-center gap-2 rounded-full border px-5 text-xs font-black tracking-[0.1em] transition-colors duration-300 md:h-11 md:px-6 md:text-sm ${
-                  internOverview
-                    ? 'border-white bg-white text-black'
-                    : 'border-white/20 bg-white/5 text-white hover:bg-white hover:text-black'
-                }`}
-              >
-                <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
-                  <span className="h-[2px] rounded-full bg-current"></span>
-                  <span className="h-[2px] rounded-full bg-current"></span>
-                  <span className="h-[2px] rounded-full bg-current"></span>
-                </span>
-                한눈에 보기
-              </button>
+              <OverviewButton
+                active={internOverview}
+                onClick={toggleInternOverview}
+                className="flex h-10 gap-2 rounded-full px-5 text-xs tracking-[0.1em] md:hidden"
+              />
             </div>
           )}
           {showAllStreamers && scheduleOpen && !internMode ? (
