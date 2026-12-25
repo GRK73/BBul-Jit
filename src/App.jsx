@@ -197,6 +197,8 @@ const ThumbChip = ({ className = '', children }) => (
 
 const CARD_BUTTON = 'flex min-w-0 flex-1 items-center justify-center whitespace-nowrap py-3 md:py-5 border border-white/10 bg-white/5 text-white/80 hover:bg-white hover:text-black font-black transition-all duration-500 rounded-lg md:rounded-2xl';
 
+const APPLY_TEXT = 'text-[10px] leading-[12px] md:text-[13px] md:leading-[15px] tracking-[0.1em] md:tracking-[0.2em]';
+
 const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, onTogglePin }) => {
   const [postsVisible, setPostsVisible] = useState(false);
   const isOvertime = streamer.isLive && streamer.duration >= 21600; // 6 hours
@@ -317,7 +319,7 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
               target="_blank"
               rel="noreferrer"
               aria-label={`${streamer.nick} 지원서 보기`}
-              className={`${CARD_BUTTON} text-[10px] leading-[12px] md:text-[13px] md:leading-[15px] tracking-[0.1em] md:tracking-[0.2em]`}
+              className={`${CARD_BUTTON} ${APPLY_TEXT}`}
             >
               지원서
             </a>
@@ -363,6 +365,49 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
     </StarBorder>
   );
 });
+
+// 오프라인 인턴 지망생 카드: 썸네일 없이 절반 높이. 두 장을 쌓으면 방송 중 카드 한 장과 높이가 같다 (index.css의 .intern-grid)
+const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
+  <div className="intern-off flex h-full w-full flex-col justify-between overflow-hidden rounded-[1.5rem] md:rounded-[2rem] border border-white/10 bg-[#030303] px-4 py-3 md:px-8 md:py-7 shadow-2xl">
+    <div className="min-w-0">
+      <div className="flex min-w-0 items-baseline justify-between gap-2">
+        <h3 className="min-w-0 flex-1 truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
+        {isChzzkId(streamer.id) && (
+          <span className="flex-shrink-0 text-[10px] md:text-sm text-white/40 font-bold">CHZZK</span>
+        )}
+      </div>
+      <p className="mt-1 md:mt-3 truncate text-[9px] leading-3 md:text-xs text-white/40">
+        <span className="font-black tracking-[0.2em]">OFFLINE</span>
+        {streamer.replay?.title && <span className="ml-2 italic">{streamer.replay.title}</span>}
+      </p>
+    </div>
+    <div className="flex gap-2 md:gap-3">
+      <a
+        href={streamer.applyUrl}
+        target="_blank"
+        rel="noreferrer"
+        aria-label={`${streamer.nick} 지원서 보기`}
+        className={`${CARD_BUTTON} ${APPLY_TEXT}`}
+      >
+        지원서
+      </a>
+      <button
+        type="button"
+        onClick={() => onTogglePin(streamer.id)}
+        aria-pressed={isPinned}
+        aria-label={isPinned ? `${streamer.nick} 고정 해제` : `${streamer.nick} 맨 앞에 고정`}
+        title={isPinned ? '고정 해제' : '맨 앞에 고정'}
+        className={`flex w-[38px] md:w-[57px] flex-none items-center justify-center rounded-lg md:rounded-2xl border transition-colors duration-300 ${
+          isPinned
+            ? 'border-white bg-white text-black'
+            : 'border-white/10 bg-white/5 text-white/60 hover:border-white/50 hover:text-white'
+        }`}
+      >
+        <StarIcon filled={isPinned} />
+      </button>
+    </div>
+  </div>
+));
 
 // 'main' = BIP 멤버(lib/roster.js GROUPS), 'interns' = 인턴 지망생(INTERN_GROUP).
 // 목록마다 따로 받고, 지금 보고 있는 목록만 주기적으로 갱신한다.
@@ -712,17 +757,28 @@ const App = () => {
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
             </div>
           ) : (
-          <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-14 transition-all duration-500 ease-out">
+          <div className={internMode ? 'intern-grid-box' : undefined}>
+          <div className={`grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-14 transition-all duration-500 ease-out ${internMode ? 'intern-grid' : ''}`}>
             {displayedStreamers.map(streamer => (
-              <StreamerCard
-                key={streamer.id}
-                streamer={streamer}
-                postsState={offlinePostsById[streamer.id]}
-                onLoadPosts={loadOfflinePosts}
-                isPinned={pinnedIds.includes(streamer.id)}
-                onTogglePin={togglePin}
-              />
+              internMode && !streamer.isLive ? (
+                <InternOfflineCard
+                  key={streamer.id}
+                  streamer={streamer}
+                  isPinned={pinnedIds.includes(streamer.id)}
+                  onTogglePin={togglePin}
+                />
+              ) : (
+                <StreamerCard
+                  key={streamer.id}
+                  streamer={streamer}
+                  postsState={offlinePostsById[streamer.id]}
+                  onLoadPosts={loadOfflinePosts}
+                  isPinned={pinnedIds.includes(streamer.id)}
+                  onTogglePin={togglePin}
+                />
+              )
             ))}
+          </div>
           </div>
           )}
         </div>

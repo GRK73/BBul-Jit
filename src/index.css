@@ -85,3 +85,16 @@
 @media (prefers-reduced-motion: reduce) {
   .intern-btn, .intern-btn::before, .intern-label, .intern-spark, .intern-heading { animation: none; }
 }
+
+/* 인턴 지망생 카드 배치: 방송 중 카드는 두 줄, 오프라인 카드는 한 줄을 차지한다.
+   한 줄 높이 = (방송 중 카드 높이 - 줄 간격) / 2 라서 오프라인 두 장이 방송 중 한 장과 딱 맞는다.
+   방송 중 카드 높이 = 16:9 썸네일(카드 폭 기준) + 나머지(--card-rest). 카드 여백을 바꾸면 --card-rest도 맞춘다. */
+.intern-grid-box { container-type: inline-size; --cols: 2; --gap: 16px; --card-rest: 163px; }
+@media (min-width: 768px) { .intern-grid-box { --gap: 56px; --card-rest: 314px; } }
+@media (min-width: 1024px) { .intern-grid-box { --cols: 3; } }
+.intern-grid {
+  --card-w: calc((100cqw - (var(--cols) - 1) * var(--gap)) / var(--cols));
+  grid-auto-flow: row dense;
+  grid-auto-rows: minmax(calc((var(--card-w) * 9 / 16 + var(--card-rest) - var(--gap)) / 2), auto);
+}
+.intern-grid > :not(.intern-off) { grid-row: span 2; }
