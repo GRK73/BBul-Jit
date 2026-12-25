@@ -195,6 +195,8 @@ const ThumbChip = ({ className = '', children }) => (
   </span>
 );
 
+const CARD_BUTTON = 'flex min-w-0 flex-1 items-center justify-center whitespace-nowrap py-3 md:py-5 border border-white/10 bg-white/5 text-white/80 hover:bg-white hover:text-black font-black transition-all duration-500 rounded-lg md:rounded-2xl';
+
 const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, onTogglePin }) => {
   const [postsVisible, setPostsVisible] = useState(false);
   const isOvertime = streamer.isLive && streamer.duration >= 21600; // 6 hours
@@ -282,7 +284,7 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
           <div className="mb-2 md:mb-6 flex min-w-0 items-baseline justify-between gap-2 overflow-hidden">
             <h3 className="min-w-0 flex-1 truncate text-lg md:text-4xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
             <span className="text-[10px] md:text-sm text-white/40 font-bold whitespace-nowrap flex-shrink-0">
-              {streamer.category}{isChzzkId(streamer.id) && ' · CHZZK'}
+              {[streamer.category, isChzzkId(streamer.id) && 'CHZZK'].filter(Boolean).join(' · ')}
             </span>
           </div>
           <div className={`h-[1px] w-8 md:w-12 mb-3 md:mb-8 transition-all duration-1000 ease-in-out ${
@@ -297,14 +299,30 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
         {!streamer.isLive && hasPosts && <OfflinePostOverlay postsState={postsState} isVisible={postsVisible} />}
       </div>
       <div className="relative z-30 px-4 pb-4 pt-1 md:px-10 md:pb-10 md:pt-4">
-        <a
-          href={cardHref}
-          target="_blank"
-          rel="noreferrer"
-          className="flex items-center justify-center w-full py-3 md:py-5 border border-white/10 bg-white/5 text-white/80 hover:bg-white hover:text-black font-black tracking-[0.1em] md:tracking-[0.2em] transition-all duration-500 rounded-lg md:rounded-2xl text-[8px] md:text-[10px] uppercase font-planb"
-        >
-          {buttonLabel}
-        </a>
+        {/* 지원서가 있는 멤버(인턴 지망생)는 방송 중이면 Connect와 반씩, 오프라인이면 지원서만 보인다 */}
+        <div className="flex gap-2 md:gap-3">
+          {(streamer.isLive || !streamer.applyUrl) && (
+            <a
+              href={cardHref}
+              target="_blank"
+              rel="noreferrer"
+              className={`${CARD_BUTTON} text-[8px] md:text-[10px] tracking-[0.1em] md:tracking-[0.2em] uppercase font-planb`}
+            >
+              {buttonLabel}
+            </a>
+          )}
+          {streamer.applyUrl && (
+            <a
+              href={streamer.applyUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`${streamer.nick} 지원서 보기`}
+              className={`${CARD_BUTTON} text-[10px] leading-[12px] md:text-[13px] md:leading-[15px] tracking-[0.1em] md:tracking-[0.2em]`}
+            >
+              지원서
+            </a>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -356,7 +374,8 @@ const App = () => {
   const [statusesByRoster, setStatusesByRoster] = useState({ main: [], interns: null });
   const [offlinePostsById, setOfflinePostsById] = useState({});
   const [loading, setLoading] = useState(true);
-  const [showAllStreamers, setShowAllStreamers] = useState(false);
+  // LIVE NOW/ALL 선택은 목록마다 따로 기억한다. 인턴 지망생은 처음부터 전원(ALL)을 보여준다.
+  const [showAllByRoster, setShowAllByRoster] = useState({ main: false, interns: true });
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
@@ -365,6 +384,7 @@ const App = () => {
   const internMode = rosterKey === 'interns';
   const rosterMembers = rosterOf(rosterKey);
   const streamerStatuses = statusesByRoster[rosterKey] || [];
+  const showAllStreamers = showAllByRoster[rosterKey];
 
   const togglePin = useCallback(id => {
     setPinnedIds(current => {
@@ -390,6 +410,7 @@ const App = () => {
         ...s,
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
+        applyUrl: info.applyUrl || '',
         replay: prof.replay || null,
         // 라이브 썸네일만 매번 새로 받는다(응답 캐시는 살려야 하므로 여기서 붙인다).
         thumb: s.isLive && s.thumb ? `${s.thumb}?v=${cacheBust}` : prof.thumb || ''
@@ -519,14 +540,14 @@ const App = () => {
   }, []);
 
   const showAllFromOffline = useCallback(() => {
-    setShowAllStreamers(true);
+    setShowAllByRoster(current => ({ ...current, main: true }));
   }, []);
 
   // LIVE NOW로 돌아가면 일정표도 닫는다 (달력 버튼은 ALL에서만 보인다)
   const toggleDisplayMode = useCallback(() => {
-    setShowAllStreamers(showAll => !showAll);
+    setShowAllByRoster(current => ({ ...current, [rosterKey]: !current[rosterKey] }));
     setScheduleOpen(false);
-  }, []);
+  }, [rosterKey]);
 
   const toggleSchedule = useCallback(() => {
     setScheduleOpen(open => !open);
