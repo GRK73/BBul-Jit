@@ -494,8 +494,7 @@ const App = () => {
   const [statusesByRoster, setStatusesByRoster] = useState({ main: [], interns: null });
   const [offlinePostsById, setOfflinePostsById] = useState({});
   const [loading, setLoading] = useState(true);
-  // LIVE NOW/ALL 선택은 목록마다 따로 기억한다. 인턴 지망생은 처음부터 전원(ALL)을 보여준다.
-  const [showAllByRoster, setShowAllByRoster] = useState({ main: false, interns: true });
+  const [showAllMembers, setShowAllMembers] = useState(false); // BIP 멤버 화면의 LIVE NOW(false) / ALL(true)
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [internOverview, setInternOverview] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
@@ -505,7 +504,8 @@ const App = () => {
   const internMode = rosterKey === 'interns';
   const rosterMembers = rosterOf(rosterKey);
   const streamerStatuses = statusesByRoster[rosterKey] || [];
-  const showAllStreamers = showAllByRoster[rosterKey];
+  // 인턴 지망생은 LIVE NOW/ALL과 별개인 화면이라 항상 전원을 보여준다
+  const showAllStreamers = internMode || showAllMembers;
 
   const togglePin = useCallback(id => {
     setPinnedIds(current => {
@@ -662,14 +662,16 @@ const App = () => {
   }, []);
 
   const showAllFromOffline = useCallback(() => {
-    setShowAllByRoster(current => ({ ...current, main: true }));
+    setShowAllMembers(true);
   }, []);
 
-  // LIVE NOW로 돌아가면 일정표도 닫는다 (달력 버튼은 ALL에서만 보인다)
+  // LIVE NOW로 돌아가면 일정표도 닫는다 (달력 버튼은 ALL에서만 보인다).
+  // 인턴 지망생 화면에서 누르면 그 화면을 끄고 LIVE NOW를 켠다.
   const toggleDisplayMode = useCallback(() => {
-    setShowAllByRoster(current => ({ ...current, [rosterKey]: !current[rosterKey] }));
+    setShowAllMembers(showAll => (internMode ? false : !showAll));
+    setRosterKey('main');
     setScheduleOpen(false);
-  }, [rosterKey]);
+  }, [internMode]);
 
   const toggleSchedule = useCallback(() => {
     setScheduleOpen(open => !open);
@@ -794,18 +796,18 @@ const App = () => {
             <button
               type="button"
               onClick={toggleDisplayMode}
-              aria-pressed={showAllStreamers}
-              aria-label={showAllStreamers ? 'Show live streamers' : 'Show all streamers'}
+              aria-pressed={showAllMembers && !internMode}
+              aria-label={internMode || showAllMembers ? 'Show live streamers' : 'Show all streamers'}
               className="relative flex h-[52px] w-44 items-center justify-center overflow-hidden rounded-full border border-white/20 bg-white/5 px-6 backdrop-blur-md transition-colors duration-300 hover:bg-white hover:text-black md:h-[58px] md:w-60"
             >
               <span className={`absolute inline-flex items-center justify-center gap-3 text-xs md:text-sm font-black tracking-[0.4em] md:tracking-[0.6em] uppercase transition-all duration-500 ${
-                showAllStreamers ? '-translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
+                showAllMembers && !internMode ? '-translate-y-2 opacity-0' : 'translate-y-0 opacity-100'
               }`}>
                 <span className="h-2 w-2 rounded-full bg-red-600 animate-ping md:h-2.5 md:w-2.5" aria-hidden="true"></span>
                 <span>Live Now</span>
               </span>
               <span className={`absolute text-xs md:text-sm font-black tracking-[0.6em] md:tracking-[0.8em] uppercase transition-all duration-500 ${
-                showAllStreamers ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
+                showAllMembers && !internMode ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
               }`}>
                 All
               </span>
@@ -851,7 +853,7 @@ const App = () => {
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
               <p className={`text-white/70 tracking-[0.4em] md:tracking-[0.8em] text-sm md:text-lg font-black uppercase leading-relaxed ${internsLoading ? 'animate-pulse' : ''}`}>
                 {internsLoading ? 'Loading' : internMode ? (
-                  <>Interns<br className="md:hidden" /> Currently Offline</>
+                  <>Interns<br className="md:hidden" /> Unavailable</>
                 ) : (
                   <>{showAllStreamers ? 'No Selected Categories' : 'Selected'}<br className="md:hidden" /> {showAllStreamers ? 'Visible' : 'Categories Offline'}</>
                 )}
