@@ -426,6 +426,45 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
   </div>
 ));
 
+// 인턴 지망생 "한눈에 보기": 사진 · 이름 · 채널(플랫폼 아이콘) · 지원서만 한 줄에 담은 목록
+const InternOverview = React.memo(({ streamers }) => (
+  <ul className="intern-overview grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-2 lg:grid-cols-3 lg:gap-x-4">
+    {streamers.map(streamer => {
+      const platform = isChzzkId(streamer.id) ? { name: '치지직', icon: '/chzzk-icon.png' } : { name: '숲', icon: '/soop-icon.png' };
+      return (
+        <li key={streamer.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30">
+          <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-8 w-8 text-xs" />
+          <span className="min-w-0 truncate text-sm font-black tracking-tight text-white">{streamer.nick}</span>
+          {streamer.isLive && (
+            <span className="flex flex-none items-center gap-1 text-[9px] font-black tracking-wider text-red-500">
+              <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true"></span>LIVE
+            </span>
+          )}
+          <a
+            href={channelUrl(streamer.id)}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${streamer.nick} ${platform.name} 채널`}
+            title={`${platform.name} 채널`}
+            className="ml-auto flex h-8 w-8 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
+          >
+            <img src={platform.icon} alt="" className="h-6 w-6 rounded-md" />
+          </a>
+          <a
+            href={streamer.applyUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`${streamer.nick} 지원서 보기`}
+            className="flex h-8 flex-none items-center rounded-lg border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white/80 transition-colors duration-300 hover:bg-white hover:text-black"
+          >
+            지원서
+          </a>
+        </li>
+      );
+    })}
+  </ul>
+));
+
 // 'main' = BIP 멤버(lib/roster.js GROUPS), 'interns' = 인턴 지망생(INTERN_GROUP).
 // 목록마다 따로 받고, 지금 보고 있는 목록만 주기적으로 갱신한다.
 const PROFILE_REFRESH = 600000;
@@ -439,6 +478,7 @@ const App = () => {
   // LIVE NOW/ALL 선택은 목록마다 따로 기억한다. 인턴 지망생은 처음부터 전원(ALL)을 보여준다.
   const [showAllByRoster, setShowAllByRoster] = useState({ main: false, interns: true });
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [internOverview, setInternOverview] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
@@ -756,9 +796,28 @@ const App = () => {
           
           {/* 모바일에서 grid-cols-2 적용 */}
           {internMode && (
-            <p className="intern-heading mb-8 md:mb-14 text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
-              ✦ INTERN CANDIDATES ✦
-            </p>
+            <div className="mb-8 md:mb-12 flex flex-col items-center gap-4 md:gap-6">
+              <p className="intern-heading text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
+                ✦ INTERN CANDIDATES ✦
+              </p>
+              <button
+                type="button"
+                onClick={() => setInternOverview(open => !open)}
+                aria-pressed={internOverview}
+                className={`flex h-10 items-center gap-2 rounded-full border px-5 text-xs font-black tracking-[0.1em] transition-colors duration-300 md:h-11 md:px-6 md:text-sm ${
+                  internOverview
+                    ? 'border-white bg-white text-black'
+                    : 'border-white/20 bg-white/5 text-white hover:bg-white hover:text-black'
+                }`}
+              >
+                <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
+                  <span className="h-[2px] rounded-full bg-current"></span>
+                  <span className="h-[2px] rounded-full bg-current"></span>
+                  <span className="h-[2px] rounded-full bg-current"></span>
+                </span>
+                한눈에 보기
+              </button>
+            </div>
           )}
           {showAllStreamers && scheduleOpen && !internMode ? (
             <WeeklySchedule streamers={statusesByRoster.main} selectedCategories={selectedCategories} />
@@ -774,6 +833,8 @@ const App = () => {
               </p>
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
             </div>
+          ) : internMode && internOverview ? (
+            <InternOverview streamers={displayedStreamers} />
           ) : (
           <div className={internMode ? 'intern-grid-box' : undefined}>
           <div className={`grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-4 md:gap-14 transition-all duration-500 ease-out ${internMode ? 'intern-grid' : ''}`}>
