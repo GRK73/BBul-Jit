@@ -852,12 +852,15 @@ const App = () => {
           {/* 모바일에서 grid-cols-2 적용 */}
           {internMode && (
             <div ref={internTopRef} className="mb-8 md:mb-14 flex scroll-mt-8 flex-col items-center gap-4">
-              <p className="intern-heading text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
-                ✦ INTERN CANDIDATES ✦
-              </p>
-              <p className="flex items-center gap-1.5 text-[11px] md:text-xs font-black text-[#ffe9a8]">
-                <span className="passed-star" aria-hidden="true">✦</span>서류 합격
-              </p>
+              {/* 넓은 화면에서는 제목을 가운데에 그대로 두고 안내만 오른쪽에 붙인다 */}
+              <div className="relative flex items-center gap-2 whitespace-nowrap">
+                <p className="intern-heading text-center text-xs md:text-sm font-black tracking-[0.2em] md:tracking-[0.8em]">
+                  ✦ INTERN CANDIDATES ✦
+                </p>
+                <p className="flex items-center gap-1 md:gap-1.5 text-[11px] md:text-xs font-black text-[#ffe9a8] md:absolute md:left-full md:ml-3">
+                  <span className="passed-star" aria-hidden="true">✦</span>서류 합격
+                </p>
+              </div>
               <OverviewButton
                 active={internOverview}
                 onClick={toggleInternOverview}
