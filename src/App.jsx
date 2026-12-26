@@ -214,6 +214,11 @@ const Avatar = ({ url, name, className = '' }) => {
   );
 };
 
+// 서류 합격자 표시 (lib/roster.js의 passed). 모양은 index.css의 .passed / .passed-star
+const PassedStar = ({ className = '' }) => (
+  <span className={`passed-star ${className}`} role="img" aria-label="서류 합격" title="서류 합격">✦</span>
+);
+
 const CARD_BUTTON = 'flex min-w-0 flex-1 items-center justify-center whitespace-nowrap py-3 md:py-5 border border-white/10 bg-white/5 text-white/80 hover:bg-white hover:text-black font-black transition-all duration-500 rounded-lg md:rounded-2xl';
 
 const APPLY_TEXT = 'text-[10px] leading-[12px] md:text-[13px] md:leading-[15px] tracking-[0.1em] md:tracking-[0.2em]';
@@ -281,6 +286,11 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
               <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" aria-hidden="true"></span>
               {streamer.viewer.toLocaleString()}명
             </ThumbChip>
+          )}
+          {streamer.passed && (
+            <span className="absolute bottom-2 left-2 md:bottom-3 md:left-3 flex items-center gap-1 rounded-full border border-[#ffd97a]/40 bg-black/70 px-2 py-0.5 md:px-2.5 md:py-1 text-[9px] md:text-[11px] font-black text-[#ffe9a8]">
+              <PassedStar />서류 합격
+            </span>
           )}
         </div>
         {/* 오프라인 게시글 오버레이(z-20) 위에 떠야 호버 중에도 누를 수 있다 */}
@@ -387,10 +397,13 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
 
 // 오프라인 인턴 지망생 카드: 썸네일 없이 절반 높이. 두 장을 쌓으면 방송 중 카드 한 장과 높이가 같다 (index.css의 .intern-grid)
 const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
-  <div className="intern-off flex h-full w-full flex-col overflow-hidden rounded-[1.5rem] md:rounded-[2rem] border border-white/10 bg-[#030303] px-4 pb-3 md:px-8 md:pb-7 shadow-2xl">
+  <div className={`intern-off ${streamer.passed ? 'passed' : ''} flex h-full w-full flex-col overflow-hidden rounded-[1.5rem] md:rounded-[2rem] border border-white/10 bg-[#030303] px-4 pb-3 md:px-8 md:pb-7 shadow-2xl`}>
     {/* 카드 위쪽 끝과 버튼 사이의 한가운데에 놓는다 */}
     <div className="flex min-w-0 flex-1 items-center gap-2 md:gap-4">
-      <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-9 w-9 text-sm md:h-14 md:w-14 md:text-xl" />
+      <span className="relative flex-none">
+        <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-9 w-9 text-sm md:h-14 md:w-14 md:text-xl" />
+        {streamer.passed && <PassedStar className="absolute -right-1 -top-1 text-sm md:text-xl" />}
+      </span>
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
         <p className="truncate text-[8px] leading-3 md:mt-1 md:text-xs font-black tracking-normal md:tracking-[0.08em] text-white/40">
@@ -451,9 +464,10 @@ const InternOverview = React.memo(({ streamers }) => (
     {streamers.map(streamer => {
       const platform = isChzzkId(streamer.id) ? { name: '치지직', icon: '/chzzk-icon.png' } : { name: '숲', icon: '/soop-icon.png' };
       return (
-        <li key={streamer.id} className="flex min-w-0 items-center gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30">
+        <li key={streamer.id} className={`${streamer.passed ? 'passed' : ''} flex min-w-0 items-center gap-2.5 lg:gap-1.5 xl:gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30`}>
           <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-8 w-8 text-xs" />
           <span className="min-w-0 truncate text-sm font-black tracking-tight text-white">{streamer.nick}</span>
+          {streamer.passed && <PassedStar className="-ml-1 flex-none text-sm" />}
           {streamer.isLive && (
             <span className="flex flex-none items-center gap-1 text-[9px] font-black tracking-wider text-red-500">
               <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true"></span>LIVE
@@ -532,6 +546,7 @@ const App = () => {
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
         applyUrl: info.applyUrl || '',
+        passed: Boolean(info.passed),
         avatar: prof.thumb || '',
         replay: prof.replay || null,
         // 라이브 썸네일만 매번 새로 받는다(응답 캐시는 살려야 하므로 여기서 붙인다).
@@ -839,6 +854,9 @@ const App = () => {
             <div ref={internTopRef} className="mb-8 md:mb-14 flex scroll-mt-8 flex-col items-center gap-4">
               <p className="intern-heading text-center text-xs md:text-sm font-black tracking-[0.5em] md:tracking-[0.8em]">
                 ✦ INTERN CANDIDATES ✦
+              </p>
+              <p className="flex items-center gap-1.5 text-[11px] md:text-xs font-black text-[#ffe9a8]">
+                <span className="passed-star" aria-hidden="true">✦</span>서류 합격
               </p>
               <OverviewButton
                 active={internOverview}

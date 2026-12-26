@@ -86,6 +86,37 @@
   .intern-btn, .intern-btn::before, .intern-label, .intern-spark, .intern-heading { animation: none; }
 }
 
+/* 서류 합격자: 금색 별이 은은하게 반짝이고, 옅은 금빛이 가끔 카드를 스쳐 지나간다 */
+.passed { position: relative; overflow: hidden; border-color: rgba(255, 217, 122, 0.35); }
+.passed:hover { border-color: rgba(255, 217, 122, 0.7); }
+.passed::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 226, 150, 0.14) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: passed-sweep 7s ease-in-out infinite;
+}
+.passed-star {
+  display: inline-block;
+  line-height: 1;
+  color: #ffe08a;
+  text-shadow: 0 0 6px rgba(255, 214, 110, 0.9);
+  animation: passed-glow 2.8s ease-in-out infinite;
+}
+/* 한꺼번에 깜빡이지 않게 어긋나게 둔다 */
+/* (한 줄에 1~3개씩 놓이므로 5개 주기로 어긋나게 하면 같은 세로줄끼리도 겹치지 않는다) */
+.passed:nth-child(5n + 1) { --twinkle: -0.6s; }
+.passed:nth-child(5n + 2) { --twinkle: -1.7s; }
+.passed:nth-child(5n + 3) { --twinkle: -2.4s; }
+.passed:nth-child(5n + 4) { --twinkle: -1.1s; }
+.passed .passed-star { animation-delay: var(--twinkle, 0s); }
+.passed::after { animation-delay: calc(var(--twinkle, 0s) * 2.5); }
+@keyframes passed-sweep { 0%, 55% { transform: translateX(-100%); } 90%, 100% { transform: translateX(100%); } }
+@keyframes passed-glow { 0%, 100% { opacity: 0.55; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .passed::after, .passed-star { animation: none; } }
+
 /* 왼쪽·아래 간격을 같게 둔다. 카드 옆 여백((100vw - 1152px) / 2)의 가운데에 64px 버튼이 오도록 하되 16~40px로 제한한다. */
 .overview-float {
   --edge: clamp(16px, calc(25vw - 320px), 40px);
