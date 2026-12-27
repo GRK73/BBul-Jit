@@ -439,23 +439,30 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
   </div>
 ));
 
-// 휴대폰에서는 제목 아래, 넓은 화면에서는 왼쪽에 떠 있는 "한눈에 보기" 버튼 (모양은 className으로)
-const OverviewButton = ({ active, onClick, className }) => (
+// 인턴 지망생 화면의 "합격자만"·"한눈에 보기" 버튼. floating이면 왼쪽 아래에 뜨는 정사각형, 아니면 제목 아래의 알약 모양
+const InternViewButton = ({ active, onClick, icon, label, floating = false }) => (
   <button
     type="button"
     onClick={onClick}
     aria-pressed={active}
-    className={`items-center justify-center border font-black transition-colors duration-300 ${
+    className={`flex items-center justify-center border font-black transition-colors duration-300 ${
       active ? 'border-white bg-white text-black' : 'border-white/20 bg-black/70 text-white hover:bg-white hover:text-black'
-    } ${className}`}
+    } ${floating
+      ? 'h-16 w-16 flex-col gap-1.5 rounded-2xl text-[11px] leading-[1.25] shadow-2xl backdrop-blur-md'
+      : 'h-10 gap-2 rounded-full px-4 text-xs tracking-[0.05em]'}`}
   >
-    <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
-      <span className="h-[2px] rounded-full bg-current"></span>
-      <span className="h-[2px] rounded-full bg-current"></span>
-      <span className="h-[2px] rounded-full bg-current"></span>
-    </span>
-    <span>한눈에 <br className="hidden md:block" />보기</span>
+    {icon}
+    <span>{label[0]}{floating ? <br /> : ' '}{label[1]}</span>
   </button>
+);
+
+const PASSED_ICON = <span className="text-sm leading-none text-[#e0a92e]" aria-hidden="true">✦</span>;
+const LIST_ICON = (
+  <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
+    <span className="h-[2px] rounded-full bg-current"></span>
+    <span className="h-[2px] rounded-full bg-current"></span>
+    <span className="h-[2px] rounded-full bg-current"></span>
+  </span>
 );
 
 // 인턴 지망생 "한눈에 보기": 사진 · 이름 · 채널(플랫폼 아이콘) · 지원서만 한 줄에 담은 목록
@@ -511,6 +518,7 @@ const App = () => {
   const [showAllMembers, setShowAllMembers] = useState(false); // BIP 멤버 화면의 LIVE NOW(false) / ALL(true)
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [internOverview, setInternOverview] = useState(true);
+  const [passedOnly, setPassedOnly] = useState(false); // 인턴 지망생 중 서류 합격자만 보기
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
@@ -619,7 +627,8 @@ const App = () => {
       .filter(streamer => (
         // 카테고리 메뉴는 BIP 멤버에만 적용된다
         (internMode || selectedCategories.includes(streamer.categoryKey)) &&
-        (showAllStreamers || streamer.isLive)
+        (showAllStreamers || streamer.isLive) &&
+        (!internMode || !passedOnly || streamer.passed)
       ))
       .sort((a, b) => {
         // 고정한 멤버가 항상 맨 앞, 그다음 라이브 우선(All 모드), 그다음 명단 순서
@@ -628,7 +637,7 @@ const App = () => {
         if (showAllStreamers && a.isLive !== b.isLive) return a.isLive ? -1 : 1;
         return (rosterMembers[a.id]?.order ?? 0) - (rosterMembers[b.id]?.order ?? 0);
       });
-  }, [streamerStatuses, internMode, rosterMembers, selectedCategories, showAllStreamers, pinnedIds]);
+  }, [streamerStatuses, internMode, rosterMembers, selectedCategories, showAllStreamers, passedOnly, pinnedIds]);
 
   // 게시판 조회도 서버로 옮긴다. 메뉴 수만큼 나가던 요청이 1회가 되고,
   // 응답은 엣지에서 5분간 캐시되므로 같은 스트리머를 여러 명이 열어도 원본은 한 번만 간다.
@@ -696,19 +705,35 @@ const App = () => {
   const toggleInterns = useCallback(() => {
     setRosterKey(current => (current === 'interns' ? 'main' : 'interns'));
     setInternOverview(true); // 들어갈 때마다 한눈에 보기부터 보여준다
+    setPassedOnly(false);
     setScheduleOpen(false);
     setCategoryMenuOpen(false);
   }, []);
 
   // 스크롤을 내린 채로 바꾸면 목록 길이가 달라져 엉뚱한 곳이 보이므로 목록 맨 위로 올린다
   const internTopRef = React.useRef(null);
-  const toggleInternOverview = useCallback(() => {
-    setInternOverview(open => !open);
-    requestAnimationFrame(() => {
-      const top = internTopRef.current;
-      if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView();
-    });
-  }, []);
+  const scrollToInternTop = () => requestAnimationFrame(() => {
+    const top = internTopRef.current;
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView();
+  });
+  const internViewButtons = floating => (
+    <>
+      <InternViewButton
+        floating={floating}
+        active={passedOnly}
+        onClick={() => { setPassedOnly(on => !on); scrollToInternTop(); }}
+        icon={PASSED_ICON}
+        label={['합격자만', '보기']}
+      />
+      <InternViewButton
+        floating={floating}
+        active={internOverview}
+        onClick={() => { setInternOverview(on => !on); scrollToInternTop(); }}
+        icon={LIST_ICON}
+        label={['한눈에', '보기']}
+      />
+    </>
+  );
 
   // 로고를 누르면 지금 방송 중인 멤버 중 한 명을 골라 새 탭으로 연다 (카테고리 필터와 무관).
   const openRandomLive = useCallback(() => {
@@ -751,11 +776,7 @@ const App = () => {
       {!internMode && categoryFilter}
       {/* 넓은 화면에서는 왼쪽 아래에 떠 있어서 스크롤 중에도 누를 수 있다. 위치는 index.css의 .overview-float */}
       {internMode && (
-        <OverviewButton
-          active={internOverview}
-          onClick={toggleInternOverview}
-          className="overview-float fixed z-50 hidden h-16 w-16 flex-col gap-1.5 rounded-2xl text-[11px] leading-[1.25] shadow-2xl backdrop-blur-md md:flex"
-        />
+        <div className="overview-float fixed z-50 hidden flex-col gap-2 md:flex">{internViewButtons(true)}</div>
       )}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
         // [OFFLINE MODE]
@@ -861,11 +882,7 @@ const App = () => {
                   <span className="passed-star" aria-hidden="true">✦</span>서류 합격
                 </p>
               </div>
-              <OverviewButton
-                active={internOverview}
-                onClick={toggleInternOverview}
-                className="flex h-10 gap-2 rounded-full px-5 text-xs tracking-[0.1em] md:hidden"
-              />
+              <div className="flex gap-2 md:hidden">{internViewButtons(false)}</div>
             </div>
           )}
           {showAllStreamers && scheduleOpen && !internMode ? (
