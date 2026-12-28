@@ -467,11 +467,11 @@ const LIST_ICON = (
 
 // 인턴 지망생 "한눈에 보기": 사진 · 이름 · 채널(플랫폼 아이콘) · 지원서만 한 줄에 담은 목록
 const InternOverview = React.memo(({ streamers }) => (
-  <ul className="intern-overview grid grid-cols-1 gap-1.5 sm:grid-cols-2 sm:gap-2 lg:grid-cols-3 lg:gap-x-4">
+  <ul className="intern-overview grid grid-cols-1 gap-1.5 min-[860px]:grid-cols-2 md:gap-2 xl:grid-cols-3 xl:gap-x-4">
     {streamers.map(streamer => {
       const platform = isChzzkId(streamer.id) ? { name: '치지직', icon: '/chzzk-icon.png' } : { name: '숲', icon: '/soop-icon.png' };
       return (
-        <li key={streamer.id} className={`${streamer.passed ? 'passed' : ''} flex min-w-0 items-center gap-2.5 lg:gap-1.5 xl:gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30`}>
+        <li key={streamer.id} className={`${streamer.passed ? 'passed' : ''} flex min-w-0 items-center gap-1.5 xl:gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30`}>
           <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-8 w-8 text-xs" />
           <span className="min-w-0 truncate text-sm font-black tracking-tight text-white">{streamer.nick}</span>
           {streamer.passed && <PassedStar className="-ml-1 flex-none text-sm" />}
@@ -480,13 +480,29 @@ const InternOverview = React.memo(({ streamers }) => (
               <span className="h-1.5 w-1.5 rounded-full bg-red-600" aria-hidden="true"></span>LIVE
             </span>
           )}
+          {/* 유튜브가 없는 사람도 플랫폼·지원서 버튼은 같은 자리에 온다 */}
+          {streamer.youtubeUrl && (
+            <a
+              href={streamer.youtubeUrl}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={`${streamer.nick} 유튜브`}
+              title="유튜브"
+              className="ml-auto flex h-8 w-7 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
+            >
+              <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
+                <rect x="1" y="4" width="22" height="16" rx="4.5" fill="#f03" />
+                <path d="M10 8.5v7l6-3.5z" fill="#fff" />
+              </svg>
+            </a>
+          )}
           <a
             href={streamer.isLive ? liveUrl(streamer.id) : channelUrl(streamer.id)}
             target="_blank"
             rel="noreferrer"
             aria-label={`${streamer.nick} ${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
             title={`${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
-            className="ml-auto flex h-8 w-8 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
+            className={`${streamer.youtubeUrl ? '' : 'ml-auto'} flex h-8 w-7 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15`}
           >
             <img src={platform.icon} alt="" className="h-6 w-6 rounded-md" />
           </a>
@@ -554,6 +570,7 @@ const App = () => {
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
         applyUrl: info.applyUrl || '',
+        youtubeUrl: info.youtubeUrl || '',
         passed: Boolean(info.passed),
         avatar: prof.thumb || '',
         replay: prof.replay || null,
