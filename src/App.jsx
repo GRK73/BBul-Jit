@@ -472,18 +472,8 @@ const YoutubeIcon = () => (
   </svg>
 );
 
-// 링크가 하나면 바로 열고, 여러 개면 누를 때 목록을 펼친다 (유튜브 채널, 지원서)
-// shape = 버튼 모양, itemIcon = 목록 각 줄 앞의 아이콘
-const LinkButton = ({ links, name, title, countTitle, shape, className = '', itemIcon = null, children }) => {
-  const [open, setOpen] = useState(false);
-  const [upward, setUpward] = useState(false);
-  const rootRef = React.useRef(null);
-  const toggle = event => {
-    // 화면 아래쪽에 자리가 부족하면 위로 펼친다 (한 줄 40px + 여백)
-    const below = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
-    setUpward(below < links.length * 40 + 24);
-    setOpen(current => !current);
-  };
+// 펼친 상자를 바깥 클릭·포커스 이동·Esc로 닫는다. rootRef 안에는 여는 버튼도 들어 있어야 한다
+const useDismiss = (open, setOpen, rootRef) => {
   useEffect(() => {
     if (!open) return undefined;
     const closeOutside = event => { if (!rootRef.current?.contains(event.target)) setOpen(false); };
@@ -500,7 +490,22 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
       document.removeEventListener('focusin', closeOutside);
       document.removeEventListener('keydown', closeOnEscape);
     };
-  }, [open]);
+  }, [open, setOpen, rootRef]);
+};
+
+// 링크가 하나면 바로 열고, 여러 개면 누를 때 목록을 펼친다 (유튜브 채널, 지원서)
+// shape = 버튼 모양, itemIcon = 목록 각 줄 앞의 아이콘
+const LinkButton = ({ links, name, title, countTitle, shape, className = '', itemIcon = null, children }) => {
+  const [open, setOpen] = useState(false);
+  const [upward, setUpward] = useState(false);
+  const rootRef = React.useRef(null);
+  const toggle = event => {
+    // 화면 아래쪽에 자리가 부족하면 위로 펼친다 (한 줄 40px + 여백)
+    const below = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
+    setUpward(below < links.length * 40 + 24);
+    setOpen(current => !current);
+  };
+  useDismiss(open, setOpen, rootRef);
 
   if (links.length === 1) {
     return (
@@ -545,6 +550,101 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
         </span>
       )}
     </span>
+  );
+};
+
+// 인턴 지망생 통계. 명단(lib/roster.js)에서 바로 계산하므로 명단이 바뀌면 같이 바뀐다.
+// 지원글은 불합격(failed) / 합격(합격자의 불합격 아닌 글) / 나머지는 대기로 나눠서 셋을 더하면 전체 글 수가 된다.
+const INTERN_STATS = (() => {
+  const members = Object.values(INTERN_MEMBERS);
+  const chzzk = members.filter(member => isChzzkId(member.id)).length;
+  const posts = members.flatMap(member => member.applies.map(post => (post.failed ? 'failed' : member.passed ? 'passed' : 'waiting')));
+  const count = status => posts.filter(post => post === status).length;
+  return {
+    people: members.length,
+    passedPeople: members.filter(member => member.passed).length,
+    posts: posts.length,
+    platforms: [
+      { label: '치지직', value: chzzk, color: '#0ea872', icon: <img src="/chzzk-icon.png" alt="" className="h-5 w-5 rounded" /> },
+      { label: '숲', value: members.length - chzzk, color: '#3987e5', icon: <img src="/soop-icon.png" alt="" className="h-5 w-5 rounded" /> }
+    ],
+    statuses: [
+      { label: '대기중', value: count('waiting'), color: '#707070', icon: '…' },
+      { label: '합격', value: count('passed'), color: '#c98500', icon: '✦' },
+      { label: '반려', value: count('failed'), color: '#e5484d', icon: '✕' }
+    ]
+  };
+})();
+
+// 비율 막대 + 항목별 숫자
+const StatGroup = ({ title, total, unit, items }) => (
+  <section className="mt-5">
+    <h3 className="flex items-baseline justify-between text-xs font-black text-white/60">
+      <span>{title}</span>
+      <span>{total}{unit}</span>
+    </h3>
+    <div className="mt-2 flex h-2 gap-[2px]" aria-hidden="true">
+      {items.filter(item => item.value > 0).map(item => (
+        <span key={item.label} title={`${item.label} ${item.value}${unit}`} className="rounded-[2px]" style={{ flexGrow: item.value, backgroundColor: item.color }}></span>
+      ))}
+    </div>
+    <dl className="mt-3 flex flex-col gap-2">
+      {items.map(item => (
+        <div key={item.label} className="flex items-center gap-2 text-sm font-black">
+          <span className="h-2.5 w-2.5 flex-none rounded-[3px]" style={{ backgroundColor: item.color }} aria-hidden="true"></span>
+          <dt className="flex items-center gap-1.5 text-white/80">
+            <span className="flex w-5 justify-center" aria-hidden="true">{item.icon}</span>{item.label}
+          </dt>
+          <dd className="ml-auto tabular-nums text-white">
+            {item.value}{unit}
+            <span className="ml-1.5 inline-block w-9 text-right text-xs text-white/50">{Math.round((item.value / total) * 100)}%</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  </section>
+);
+
+// 화면 오른쪽 끝에 붙은 통계 버튼. 누르면 옆으로 상자가 열린다
+const InternStats = () => {
+  const [open, setOpen] = useState(false);
+  const rootRef = React.useRef(null);
+  useDismiss(open, setOpen, rootRef);
+  return (
+    <div ref={rootRef} className="fixed right-0 top-1/2 z-50 -translate-y-1/2">
+      <button
+        type="button"
+        onClick={() => setOpen(current => !current)}
+        aria-expanded={open}
+        aria-label="인턴 지망생 통계"
+        className={`flex w-7 flex-col items-center gap-1.5 rounded-l-xl border border-r-0 py-3 text-[11px] font-black leading-tight shadow-2xl backdrop-blur-md transition-colors duration-300 md:w-10 md:gap-2 md:rounded-l-2xl md:py-4 md:text-xs ${
+          open ? 'border-white bg-white text-black' : 'border-white/20 bg-black/70 text-white hover:bg-white hover:text-black'
+        }`}
+      >
+        <span className="flex h-3 items-end gap-[2px]" aria-hidden="true">
+          <span className="h-1.5 w-[3px] rounded-sm bg-current"></span>
+          <span className="h-3 w-[3px] rounded-sm bg-current"></span>
+          <span className="h-2 w-[3px] rounded-sm bg-current"></span>
+        </span>
+        <span>통<br />계</span>
+      </button>
+      {open && (
+        <div role="dialog" aria-label="인턴 지망생 통계" className="absolute right-full top-1/2 mr-2 max-h-[90vh] w-[17rem] -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/20 bg-[#111] p-5 shadow-2xl md:mr-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="text-xs font-black text-white/60">신청자</p>
+              <p className="mt-1 text-3xl font-black tracking-tight text-white">{INTERN_STATS.people}<span className="ml-0.5 text-sm text-white/60">명</span></p>
+            </div>
+            <div>
+              <p className="text-xs font-black text-white/60"><span className="text-[#ffe08a]" aria-hidden="true">✦ </span>서류 합격생</p>
+              <p className="mt-1 text-3xl font-black tracking-tight text-white">{INTERN_STATS.passedPeople}<span className="ml-0.5 text-sm text-white/60">명</span></p>
+            </div>
+          </div>
+          <StatGroup title="방송 플랫폼" total={INTERN_STATS.people} unit="명" items={INTERN_STATS.platforms} />
+          <StatGroup title="지원글 (재신청 포함)" total={INTERN_STATS.posts} unit="개" items={INTERN_STATS.statuses} />
+        </div>
+      )}
+    </div>
   );
 };
 
@@ -882,6 +982,7 @@ const App = () => {
       {internMode && (
         <div className="overview-float fixed z-50 hidden flex-col gap-2 md:flex">{internViewButtons(true)}</div>
       )}
+      {internMode && <InternStats />}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
         // [OFFLINE MODE]
         <div className="h-screen flex flex-col items-center justify-center px-6">
