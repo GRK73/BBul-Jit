@@ -465,6 +465,85 @@ const LIST_ICON = (
   </span>
 );
 
+const YoutubeIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-6 w-6 flex-none" aria-hidden="true">
+    <rect x="1" y="4" width="22" height="16" rx="4.5" fill="#f03" />
+    <path d="M10 8.5v7l6-3.5z" fill="#fff" />
+  </svg>
+);
+
+// 유튜브 채널이 하나면 바로 열고, 여러 개면 누를 때 목록을 펼친다
+const YoutubeButton = ({ nick, channels }) => {
+  const [open, setOpen] = useState(false);
+  const [upward, setUpward] = useState(false);
+  const rootRef = React.useRef(null);
+  const toggle = event => {
+    // 화면 아래쪽에 자리가 부족하면 위로 펼친다 (한 줄 40px + 여백)
+    const below = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
+    setUpward(below < channels.length * 40 + 24);
+    setOpen(current => !current);
+  };
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOutside = event => { if (!rootRef.current?.contains(event.target)) setOpen(false); };
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape') return;
+      setOpen(false);
+      rootRef.current?.querySelector('button')?.focus();
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('focusin', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  const shape = 'flex h-8 w-7 items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15';
+  if (channels.length === 1) {
+    return (
+      <a href={channels[0].url} target="_blank" rel="noreferrer" aria-label={`${nick} 유튜브`} title="유튜브" className={`ml-auto flex-none ${shape}`}>
+        <YoutubeIcon />
+      </a>
+    );
+  }
+  return (
+    <span ref={rootRef} className="relative ml-auto flex-none">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        aria-label={`${nick} 유튜브 채널 ${channels.length}개`}
+        title={`유튜브 채널 ${channels.length}개`}
+        className={`relative ${shape} ${open ? 'bg-white/15' : ''}`}
+      >
+        <YoutubeIcon />
+        <span className="absolute -right-0.5 bottom-0 flex h-3 w-3 items-center justify-center rounded-full bg-white text-[8px] font-black leading-none text-black" aria-hidden="true">
+          {channels.length}
+        </span>
+      </button>
+      {open && (
+        <span className={`absolute right-0 ${upward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 flex min-w-[8.5rem] flex-col overflow-hidden rounded-xl border border-white/20 bg-[#161616] py-1 shadow-2xl`}>
+          {channels.map(channel => (
+            <a
+              key={channel.url}
+              href={channel.url}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 whitespace-nowrap px-3 py-2 text-xs font-black text-white/80 transition-colors duration-200 hover:bg-white hover:text-black"
+            >
+              <YoutubeIcon />{channel.label}
+            </a>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+};
+
 // 인턴 지망생 "한눈에 보기": 사진 · 이름 · 채널(플랫폼 아이콘) · 지원서만 한 줄에 담은 목록
 const InternOverview = React.memo(({ streamers }) => (
   <ul className="intern-overview grid grid-cols-1 gap-1.5 min-[860px]:grid-cols-2 md:gap-2 xl:grid-cols-3 xl:gap-x-4">
@@ -481,28 +560,14 @@ const InternOverview = React.memo(({ streamers }) => (
             </span>
           )}
           {/* 유튜브가 없는 사람도 플랫폼·지원서 버튼은 같은 자리에 온다 */}
-          {streamer.youtubeUrl && (
-            <a
-              href={streamer.youtubeUrl}
-              target="_blank"
-              rel="noreferrer"
-              aria-label={`${streamer.nick} 유튜브`}
-              title="유튜브"
-              className="ml-auto flex h-8 w-7 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" aria-hidden="true">
-                <rect x="1" y="4" width="22" height="16" rx="4.5" fill="#f03" />
-                <path d="M10 8.5v7l6-3.5z" fill="#fff" />
-              </svg>
-            </a>
-          )}
+          {streamer.youtube.length > 0 && <YoutubeButton nick={streamer.nick} channels={streamer.youtube} />}
           <a
             href={streamer.isLive ? liveUrl(streamer.id) : channelUrl(streamer.id)}
             target="_blank"
             rel="noreferrer"
             aria-label={`${streamer.nick} ${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
             title={`${platform.name} ${streamer.isLive ? '생방송' : '채널'}`}
-            className={`${streamer.youtubeUrl ? '' : 'ml-auto'} flex h-8 w-7 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15`}
+            className={`${streamer.youtube.length > 0 ? '' : 'ml-auto'} flex h-8 w-7 flex-none items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15`}
           >
             <img src={platform.icon} alt="" className="h-6 w-6 rounded-md" />
           </a>
@@ -570,7 +635,7 @@ const App = () => {
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
         applyUrl: info.applyUrl || '',
-        youtubeUrl: info.youtubeUrl || '',
+        youtube: info.youtube || [],
         passed: Boolean(info.passed),
         avatar: prof.thumb || '',
         replay: prof.replay || null,

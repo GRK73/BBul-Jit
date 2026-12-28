@@ -87,15 +87,16 @@
 }
 
 /* 서류 합격자: 금색 별이 은은하게 반짝이고, 옅은 금빛이 가끔 카드를 스쳐 지나간다 */
-.passed { position: relative; overflow: hidden; border-color: rgba(255, 217, 122, 0.35); }
+/* overflow: hidden을 쓰면 유튜브 목록이 잘리므로, 빛은 배경 위치만 움직인다 */
+.passed { position: relative; border-color: rgba(255, 217, 122, 0.35); }
 .passed:hover { border-color: rgba(255, 217, 122, 0.7); }
 .passed::after {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: inherit;
   pointer-events: none;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 226, 150, 0.14) 50%, transparent 65%);
-  transform: translateX(-100%);
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 226, 150, 0.14) 50%, transparent 60%) 100% 0 / 300% 100% no-repeat;
   animation: passed-sweep 7s ease-in-out infinite;
 }
 .passed-star {
@@ -113,7 +114,7 @@
 .passed:nth-child(5n + 4) { --twinkle: -1.1s; }
 .passed .passed-star { animation-delay: var(--twinkle, 0s); }
 .passed::after { animation-delay: calc(var(--twinkle, 0s) * 2.5); }
-@keyframes passed-sweep { 0%, 55% { transform: translateX(-100%); } 90%, 100% { transform: translateX(100%); } }
+@keyframes passed-sweep { 0%, 55% { background-position: 100% 0; } 90%, 100% { background-position: 0 0; } }
 @keyframes passed-glow { 0%, 100% { opacity: 0.55; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .passed::after, .passed-star { animation: none; } }
 
