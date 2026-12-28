@@ -605,21 +605,20 @@ const StatGroup = ({ title, total, unit, items }) => (
   </section>
 );
 
-// 화면 오른쪽 끝에 붙은 통계 버튼. 누르면 옆으로 상자가 열린다
+// 화면 오른쪽 끝에 붙은 통계 서랍. 누르면 버튼이 상자를 끌고 나오듯 같이 밀려 나온다.
+// 화면 밖에 숨겨 두지 않고 너비를 0에서 늘려서, 휴대폰에서도 가로 스크롤이 생기지 않는다.
 const InternStats = () => {
   const [open, setOpen] = useState(false);
   const rootRef = React.useRef(null);
   useDismiss(open, setOpen, rootRef);
   return (
-    <div ref={rootRef} className="fixed right-0 top-1/2 z-50 -translate-y-1/2">
+    <div ref={rootRef} className="pointer-events-none fixed right-0 top-1/2 z-50 flex -translate-y-1/2 items-center">
       <button
         type="button"
         onClick={() => setOpen(current => !current)}
         aria-expanded={open}
         aria-label="인턴 지망생 통계"
-        className={`flex w-7 flex-col items-center gap-1.5 rounded-l-xl border border-r-0 py-3 text-[11px] font-black leading-tight shadow-2xl backdrop-blur-md transition-colors duration-300 md:w-10 md:gap-2 md:rounded-l-2xl md:py-4 md:text-xs ${
-          open ? 'border-white bg-white text-black' : 'border-white/20 bg-black/70 text-white hover:bg-white hover:text-black'
-        }`}
+        className="pointer-events-auto relative z-10 -mr-px flex w-7 flex-none flex-col items-center gap-1.5 rounded-l-xl border border-r-0 border-white/20 bg-[#111] py-3 text-[11px] font-black leading-tight text-white transition-colors duration-300 hover:bg-white hover:text-black md:w-10 md:gap-2 md:rounded-l-2xl md:py-4 md:text-xs"
       >
         <span className="flex h-3 items-end gap-[2px]" aria-hidden="true">
           <span className="h-1.5 w-[3px] rounded-sm bg-current"></span>
@@ -628,8 +627,8 @@ const InternStats = () => {
         </span>
         <span>통<br />계</span>
       </button>
-      {open && (
-        <div role="dialog" aria-label="인턴 지망생 통계" className="absolute right-full top-1/2 mr-2 max-h-[90vh] w-[17rem] -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/20 bg-[#111] p-5 shadow-2xl md:mr-3">
+      <div className={`overflow-hidden transition-[width,visibility] duration-500 ease-out motion-reduce:transition-none ${open ? 'visible w-[17rem]' : 'invisible w-0'}`}>
+        <div role="dialog" aria-label="인턴 지망생 통계" className="pointer-events-auto max-h-[90vh] w-[17rem] overflow-y-auto rounded-l-2xl border border-r-0 border-white/20 bg-[#111] p-5">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <p className="text-xs font-black text-white/60">신청자</p>
@@ -643,7 +642,7 @@ const InternStats = () => {
           <StatGroup title="방송 플랫폼" total={INTERN_STATS.people} unit="명" items={INTERN_STATS.platforms} />
           <StatGroup title="지원글 (재신청 포함)" total={INTERN_STATS.posts} unit="개" items={INTERN_STATS.statuses} />
         </div>
-      )}
+      </div>
     </div>
   );
 };
