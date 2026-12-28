@@ -472,15 +472,16 @@ const YoutubeIcon = () => (
   </svg>
 );
 
-// 유튜브 채널이 하나면 바로 열고, 여러 개면 누를 때 목록을 펼친다
-const YoutubeButton = ({ nick, channels }) => {
+// 링크가 하나면 바로 열고, 여러 개면 누를 때 목록을 펼친다 (유튜브 채널, 지원서)
+// shape = 버튼 모양, itemIcon = 목록 각 줄 앞의 아이콘
+const LinkButton = ({ links, name, title, countTitle, shape, className = '', itemIcon = null, children }) => {
   const [open, setOpen] = useState(false);
   const [upward, setUpward] = useState(false);
   const rootRef = React.useRef(null);
   const toggle = event => {
     // 화면 아래쪽에 자리가 부족하면 위로 펼친다 (한 줄 40px + 여백)
     const below = window.innerHeight - event.currentTarget.getBoundingClientRect().bottom;
-    setUpward(below < channels.length * 40 + 24);
+    setUpward(below < links.length * 40 + 24);
     setOpen(current => !current);
   };
   useEffect(() => {
@@ -501,41 +502,40 @@ const YoutubeButton = ({ nick, channels }) => {
     };
   }, [open]);
 
-  const shape = 'flex h-8 w-7 items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15';
-  if (channels.length === 1) {
+  if (links.length === 1) {
     return (
-      <a href={channels[0].url} target="_blank" rel="noreferrer" aria-label={`${nick} 유튜브`} title="유튜브" className={`ml-auto flex-none ${shape}`}>
-        <YoutubeIcon />
+      <a href={links[0].url} target="_blank" rel="noreferrer" aria-label={name} title={title} className={`flex-none ${className} ${shape}`}>
+        {children}
       </a>
     );
   }
   return (
-    <span ref={rootRef} className="relative ml-auto flex-none">
+    <span ref={rootRef} className={`relative flex-none ${className}`}>
       <button
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        aria-label={`${nick} 유튜브 채널 ${channels.length}개`}
-        title={`유튜브 채널 ${channels.length}개`}
-        className={`relative ${shape} ${open ? 'bg-white/15' : ''}`}
+        aria-label={`${name} ${links.length}개`}
+        title={`${countTitle} ${links.length}개`}
+        className={`relative ${shape} ${open ? 'ring-1 ring-white/50' : ''}`}
       >
-        <YoutubeIcon />
+        {children}
         <span className="absolute -right-0.5 bottom-0 flex h-3 w-3 items-center justify-center rounded-full bg-white text-[8px] font-black leading-none text-black" aria-hidden="true">
-          {channels.length}
+          {links.length}
         </span>
       </button>
       {open && (
-        <span className={`absolute right-0 ${upward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 flex min-w-[8.5rem] flex-col overflow-hidden rounded-xl border border-white/20 bg-[#161616] py-1 shadow-2xl`}>
-          {channels.map(channel => (
+        <span className={`absolute right-0 ${upward ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} z-30 flex min-w-[7rem] flex-col overflow-hidden rounded-xl border border-white/20 bg-[#161616] py-1 shadow-2xl`}>
+          {links.map(link => (
             <a
-              key={channel.url}
-              href={channel.url}
+              key={link.url}
+              href={link.url}
               target="_blank"
               rel="noreferrer"
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 whitespace-nowrap px-3 py-2 text-xs font-black text-white/80 transition-colors duration-200 hover:bg-white hover:text-black"
             >
-              <YoutubeIcon />{channel.label}
+              {itemIcon}{link.label}
             </a>
           ))}
         </span>
@@ -560,7 +560,19 @@ const InternOverview = React.memo(({ streamers }) => (
             </span>
           )}
           {/* 유튜브가 없는 사람도 플랫폼·지원서 버튼은 같은 자리에 온다 */}
-          {streamer.youtube.length > 0 && <YoutubeButton nick={streamer.nick} channels={streamer.youtube} />}
+          {streamer.youtube.length > 0 && (
+            <LinkButton
+              links={streamer.youtube}
+              name={`${streamer.nick} 유튜브`}
+              title="유튜브"
+              countTitle="유튜브 채널"
+              shape="flex h-8 w-7 items-center justify-center rounded-lg transition-colors duration-300 hover:bg-white/15"
+              className="ml-auto"
+              itemIcon={<YoutubeIcon />}
+            >
+              <YoutubeIcon />
+            </LinkButton>
+          )}
           <a
             href={streamer.isLive ? liveUrl(streamer.id) : channelUrl(streamer.id)}
             target="_blank"
@@ -571,15 +583,15 @@ const InternOverview = React.memo(({ streamers }) => (
           >
             <img src={platform.icon} alt="" className="h-6 w-6 rounded-md" />
           </a>
-          <a
-            href={streamer.applyUrl}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`${streamer.nick} 지원서 보기`}
-            className="flex h-8 flex-none items-center rounded-lg border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white/80 transition-colors duration-300 hover:bg-white hover:text-black"
+          <LinkButton
+            links={streamer.applies}
+            name={`${streamer.nick} 지원서 보기`}
+            title="지원서"
+            countTitle="지원서"
+            shape="flex h-8 items-center rounded-lg border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white/80 transition-colors duration-300 hover:bg-white hover:text-black"
           >
             지원서
-          </a>
+          </LinkButton>
         </li>
       );
     })}
@@ -635,6 +647,7 @@ const App = () => {
         nick: info.name || s.nick || prof.nick || s.id,
         category: info.tag || '',
         applyUrl: info.applyUrl || '',
+        applies: info.applies || [],
         youtube: info.youtube || [],
         passed: Boolean(info.passed),
         avatar: prof.thumb || '',
