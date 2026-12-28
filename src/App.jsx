@@ -533,7 +533,11 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
               target="_blank"
               rel="noreferrer"
               onClick={() => setOpen(false)}
-              className="flex items-center gap-2 whitespace-nowrap px-3 py-2 text-xs font-black text-white/80 transition-colors duration-200 hover:bg-white hover:text-black"
+              title={link.failed ? '불합격' : undefined}
+              aria-label={link.failed ? `${link.label} (불합격)` : undefined}
+              className={`flex items-center gap-2 whitespace-nowrap px-3 py-2 text-xs font-black transition-colors duration-200 hover:bg-white ${
+                link.failed ? 'text-red-500 hover:text-red-600' : 'text-white/80 hover:text-black'
+              }`}
             >
               {itemIcon}{link.label}
             </a>
@@ -548,6 +552,7 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
 const InternOverview = React.memo(({ streamers }) => (
   <ul className="intern-overview grid grid-cols-1 gap-1.5 min-[860px]:grid-cols-2 md:gap-2 xl:grid-cols-3 xl:gap-x-4">
     {streamers.map(streamer => {
+      const lastFailed = Boolean(streamer.applies[0]?.failed); // 가장 최근 글까지 불합격이면 버튼도 빨간색
       const platform = isChzzkId(streamer.id) ? { name: '치지직', icon: '/chzzk-icon.png' } : { name: '숲', icon: '/soop-icon.png' };
       return (
         <li key={streamer.id} className={`${streamer.passed ? 'passed' : ''} flex min-w-0 items-center gap-1.5 xl:gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30`}>
@@ -585,10 +590,14 @@ const InternOverview = React.memo(({ streamers }) => (
           </a>
           <LinkButton
             links={streamer.applies}
-            name={`${streamer.nick} 지원서 보기`}
-            title="지원서"
+            name={`${streamer.nick} 지원서 보기${lastFailed ? ' (불합격)' : ''}`}
+            title={lastFailed ? '지원서 (불합격)' : '지원서'}
             countTitle="지원서"
-            shape="flex h-8 items-center rounded-lg border border-white/15 bg-white/5 px-3 text-[11px] font-black text-white/80 transition-colors duration-300 hover:bg-white hover:text-black"
+            shape={`flex h-8 items-center rounded-lg border px-3 text-[11px] font-black transition-colors duration-300 hover:bg-white ${
+              lastFailed
+                ? 'border-red-500/40 bg-red-500/10 text-red-500 hover:text-red-600'
+                : 'border-white/15 bg-white/5 text-white/80 hover:text-black'
+            }`}
           >
             지원서
           </LinkButton>
