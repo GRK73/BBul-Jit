@@ -706,6 +706,32 @@ const InternOverview = React.memo(({ streamers }) => (
   </ul>
 ));
 
+// 화면 아래에 잠깐 떴다가 사라지는 안내. 뒤에 열어 둔 탭에서는 탭을 볼 때부터 시간을 잰다
+const TOAST_DURATION = 6000;
+const Toast = ({ onClose, children }) => {
+  useEffect(() => {
+    let timer;
+    const start = () => {
+      if (document.hidden || timer) return;
+      timer = setTimeout(onClose, TOAST_DURATION);
+    };
+    start();
+    document.addEventListener('visibilitychange', start);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', start);
+    };
+  }, [onClose]);
+  return (
+    <div className="pointer-events-none fixed inset-x-4 bottom-6 z-[60] flex justify-center md:bottom-10">
+      <div role="status" className="toast pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/20 bg-[#1a1a1a] py-3 pl-5 pr-3 text-sm font-bold leading-snug text-white shadow-2xl">
+        <span className="break-keep">{children}</span>
+        <button type="button" onClick={onClose} aria-label="안내 닫기" className="flex h-8 w-8 flex-none items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white">✕</button>
+      </div>
+    </div>
+  );
+};
+
 // 'main' = BIP 멤버(lib/roster.js GROUPS), 'interns' = 인턴 지망생(INTERN_GROUP).
 // 목록마다 따로 받고, 지금 보고 있는 목록만 주기적으로 갱신한다.
 const PROFILE_REFRESH = 600000;
@@ -723,6 +749,7 @@ const App = () => {
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
+  const [autoSwitched, setAutoSwitched] = useState(false); // 방송 중인 멤버가 없어 인턴 화면으로 넘어왔다는 안내
 
   const internMode = rosterKey === 'interns';
   const rosterMembers = rosterOf(rosterKey);
@@ -892,26 +919,48 @@ const App = () => {
     setShowAllMembers(true);
   }, []);
 
+  // 방송 중인 멤버가 없는 상태. 상태를 못 받아 목록이 빈 경우는 알 수 없는 것이므로 제외한다
+  const mainOffline = statusesByRoster.main.length > 0 && !statusesByRoster.main.some(streamer => streamer.isLive);
+
   // LIVE NOW로 돌아가면 일정표도 닫는다 (달력 버튼은 ALL에서만 보인다).
   // 인턴 지망생 화면에서 누르면 그 화면을 끄고 LIVE NOW를 켠다.
+  // 방송 중인 멤버가 없으면 바로 인턴 화면으로 되돌아오게 되므로 대신 ALL을 켠다.
   const toggleDisplayMode = useCallback(() => {
-    setShowAllMembers(showAll => (internMode ? false : !showAll));
+    setShowAllMembers(showAll => (internMode ? mainOffline : !showAll));
     setRosterKey('main');
     setScheduleOpen(false);
-  }, [internMode]);
+  }, [internMode, mainOffline]);
 
   const toggleSchedule = useCallback(() => {
     setScheduleOpen(open => !open);
   }, []);
 
   // 인턴 지망생 목록은 일정표·카테고리 메뉴가 없다
-  const toggleInterns = useCallback(() => {
-    setRosterKey(current => (current === 'interns' ? 'main' : 'interns'));
+  const openInterns = useCallback(() => {
+    setRosterKey('interns');
+    setAutoSwitched(false); // 직접 들어온 것이면 안내를 띄우지 않는다
     setInternOverview(true); // 들어갈 때마다 한눈에 보기부터 보여준다
     setPassedOnly(false);
     setScheduleOpen(false);
     setCategoryMenuOpen(false);
   }, []);
+  const toggleInterns = useCallback(() => {
+    if (!internMode) {
+      openInterns();
+      return;
+    }
+    if (mainOffline) setShowAllMembers(true);
+    setRosterKey('main');
+  }, [internMode, mainOffline, openInterns]);
+
+  // LIVE NOW 화면인데 방송 중인 멤버가 없으면 인턴 화면으로 넘기고 안내를 띄운다.
+  // 그리기 전에 바꿔야 오프라인 화면이 깜빡이지 않으므로 useLayoutEffect를 쓴다.
+  React.useLayoutEffect(() => {
+    if (loading || internMode || showAllMembers || !mainOffline) return;
+    openInterns();
+    setAutoSwitched(true);
+  }, [loading, internMode, showAllMembers, mainOffline, openInterns]);
+  const closeAutoSwitched = useCallback(() => setAutoSwitched(false), []);
 
   // 스크롤을 내린 채로 바꾸면 목록 길이가 달라져 엉뚱한 곳이 보이므로 목록 맨 위로 올린다
   const internTopRef = React.useRef(null);
@@ -982,8 +1031,11 @@ const App = () => {
         <div className="overview-float fixed z-50 hidden flex-col gap-2 md:flex">{internViewButtons(true)}</div>
       )}
       {internMode && <InternStats />}
+      {internMode && autoSwitched && (
+        <Toast onClose={closeAutoSwitched}>현재 방송하는 멤버가 없어 인턴 지원자 화면으로 자동으로 변경되었습니다.</Toast>
+      )}
       {!internMode && liveStreamers.length === 0 && !showAllStreamers ? (
-        // [OFFLINE MODE]
+        // [OFFLINE MODE] 멤버 상태를 받아오지 못했을 때만 보인다 (방송 중인 멤버가 없으면 인턴 화면으로 넘어간다)
         <div className="h-screen flex flex-col items-center justify-center px-6">
           <div className="scale-90 md:scale-100">
             <GlitteringLogo />
