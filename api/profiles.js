@@ -1,7 +1,8 @@
 // /api/profiles — 닉네임, 프로필 이미지, 최근 다시보기처럼 잘 바뀌지 않는 값.
 // 10분 캐시. 클라이언트도 최초 1회만 부르면 되므로 /api/status와 주기를 분리했다.
 
-import { isChzzkId } from '../lib/platform.js';
+import { parseCimePage } from '../lib/cime.js';
+import { channelUrl, isChzzkId, isCimeId } from '../lib/platform.js';
 import { rosterOf } from '../lib/roster.js';
 
 const USER_AGENT =
@@ -64,8 +65,30 @@ async function loadChzzkProfile(channelId) {
   };
 }
 
+async function loadCimeProfile(id) {
+  const page = await fetchWithTimeout(channelUrl(id), 6000, { 'User-Agent': USER_AGENT })
+    .then(async res => (res.ok ? parseCimePage(await res.text()) : null))
+    .catch(() => null);
+  const latest = page?.videos[0];
+
+  return {
+    id,
+    nick: page?.channel.name || id,
+    thumb: page?.channel.imageUrl || '',
+    replay: latest?.id
+      ? {
+          titleNo: latest.id,
+          title: latest.title || 'Recent VOD',
+          thumb: latest.imageUrl || '',
+          url: `${channelUrl(id)}/vods/${latest.id}`
+        }
+      : null
+  };
+}
+
 async function loadProfile(bjid) {
   if (isChzzkId(bjid)) return loadChzzkProfile(bjid);
+  if (isCimeId(bjid)) return loadCimeProfile(bjid);
 
   const [station, vods] = await Promise.all([
     getJson(`https://chapi.sooplive.co.kr/api/${bjid}/station`, 5000).catch(() => null),

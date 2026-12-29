@@ -2,7 +2,8 @@
 // 프로필/다시보기처럼 잘 안 바뀌는 값은 /api/profiles가 따로 담당한다.
 // 이렇게 나눠야 이 함수가 Hobby 플랜의 10초 타임아웃 안에서 안정적으로 끝난다.
 
-import { isChzzkId } from '../lib/platform.js';
+import { parseCimePage } from '../lib/cime.js';
+import { channelUrl, isChzzkId, isCimeId, isSoopId } from '../lib/platform.js';
 import { rosterOf } from '../lib/roster.js';
 
 const USER_AGENT =
@@ -68,6 +69,25 @@ async function checkChzzk(channelId, base) {
   };
 }
 
+// 씨미는 채널 페이지 하나에 제목·동접·썸네일·시작 시각이 다 들어 있다.
+async function checkCime(id, base) {
+  const res = await fetchWithTimeout(channelUrl(id), { headers: { 'User-Agent': USER_AGENT } }, 6000);
+  if (!res.ok) return base;
+  const { channel, live } = parseCimePage(await res.text());
+  if (!live) return base;
+
+  const started = Date.parse(live.openedAt);
+  return {
+    ...base,
+    isLive: true,
+    nick: channel.name,
+    title: live.title,
+    duration: Number.isNaN(started) ? 0 : Math.max(0, Math.floor((Date.now() - started) / 1000)),
+    viewer: live.curViewerCnt ?? 'LIVE',
+    thumb: live.imageUrl || ''
+  };
+}
+
 async function checkOne(bjid, members) {
   const base = {
     id: bjid,
@@ -81,6 +101,7 @@ async function checkOne(bjid, members) {
 
   try {
     if (isChzzkId(bjid)) return await checkChzzk(bjid, base);
+    if (isCimeId(bjid)) return await checkCime(bjid, base);
 
     const res = await fetchWithTimeout(
       `https://live.sooplive.co.kr/afreeca/player_live_api.php?bjid=${bjid}`,
@@ -113,11 +134,11 @@ async function checkOne(bjid, members) {
 }
 
 // 숲 동접 수는 라이브 중인 사람만 조회한다. 보통 0~3명이라 호출 부담이 거의 없다.
-// 치지직은 상태 응답에 이미 들어 있으므로 제외한다.
+// 치지직·씨미는 상태 응답에 이미 들어 있으므로 제외한다.
 async function fillViewerCounts(list) {
   await Promise.all(
     list
-      .filter((s) => s.isLive && !isChzzkId(s.id))
+      .filter((s) => s.isLive && isSoopId(s.id))
       .map(async (s) => {
         try {
           const res = await fetchWithTimeout(

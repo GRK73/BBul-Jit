@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import axios from 'axios';
 import StarBorder from './components/StarBorder';
 import ElectricBorder from './components/ElectricBorder';
-import { isChzzkId, liveUrl, channelUrl } from '../lib/platform';
+import { PLATFORMS, isSoopId, platformOf, liveUrl, channelUrl } from '../lib/platform';
 import { GROUPS, MEMBERS, INTERN_MEMBERS, rosterOf } from '../lib/roster';
 import WeeklySchedule from './schedule/WeeklySchedule';
 
@@ -232,8 +232,8 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
     ? liveUrl(streamer.id)
     : streamer.replay?.url || channelUrl(streamer.id);
   const buttonLabel = 'Connect';
-  // 치지직은 게시글 목록 API를 아직 못 찾아서 오프라인 게시글 미리보기를 숲만 지원한다.
-  const hasPosts = !isChzzkId(streamer.id);
+  // 오프라인 게시글 미리보기는 숲만 지원한다. 치지직·씨미는 게시글 목록을 읽을 방법을 아직 못 찾았다.
+  const hasPosts = isSoopId(streamer.id);
   const showPosts = () => {
     if (!streamer.isLive && hasPosts) {
       setPostsVisible(true);
@@ -315,7 +315,7 @@ const StreamerCard = React.memo(({ streamer, postsState, onLoadPosts, isPinned, 
           <div className="mb-2 md:mb-6 flex min-w-0 items-baseline justify-between gap-2 overflow-hidden">
             <h3 className="min-w-0 flex-1 truncate text-lg md:text-4xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
             <span className="text-[10px] md:text-sm text-white/40 font-bold whitespace-nowrap flex-shrink-0">
-              {[streamer.category, isChzzkId(streamer.id) && 'CHZZK'].filter(Boolean).join(' · ')}
+              {[streamer.category, !isSoopId(streamer.id) && platformOf(streamer.id).label].filter(Boolean).join(' · ')}
             </span>
           </div>
           <div className={`h-[1px] w-8 md:w-12 mb-3 md:mb-8 transition-all duration-1000 ease-in-out ${
@@ -407,7 +407,7 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
       <div className="min-w-0 flex-1">
         <h3 className="truncate text-lg leading-6 md:text-3xl font-black tracking-tighter font-planb">{streamer.nick}</h3>
         <p className="truncate text-[8px] leading-3 md:mt-1 md:text-xs font-black tracking-normal md:tracking-[0.08em] text-white/40">
-          OFFLINE · {isChzzkId(streamer.id) ? 'CHZZK' : 'SOOP'}
+          OFFLINE · {platformOf(streamer.id).label}
         </p>
       </div>
     </div>
@@ -581,7 +581,6 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
 // 지원글은 불합격(failed) / 합격(합격자의 불합격 아닌 글) / 나머지는 대기로 나눠서 셋을 더하면 전체 글 수가 된다.
 const INTERN_STATS = (() => {
   const members = Object.values(INTERN_MEMBERS);
-  const chzzk = members.filter(member => isChzzkId(member.id)).length;
   const posts = members.flatMap(member => member.applies.map(post => (post.failed ? 'failed' : member.passed ? 'passed' : 'waiting')));
   const count = status => posts.filter(post => post === status).length;
   return {
@@ -589,9 +588,15 @@ const INTERN_STATS = (() => {
     passedPeople: members.filter(member => member.passed).length,
     posts: posts.length,
     platforms: [
-      { label: '치지직', value: chzzk, color: '#0ea872', icon: <img src="/chzzk-icon.png" alt="" className="h-5 w-5 rounded" /> },
-      { label: '숲', value: members.length - chzzk, color: '#3987e5', icon: <img src="/soop-icon.png" alt="" className="h-5 w-5 rounded" /> }
-    ],
+      [PLATFORMS.chzzk, '#0ea872'],
+      [PLATFORMS.soop, '#3987e5'],
+      [PLATFORMS.cime, '#d55181']
+    ].map(([platform, color]) => ({
+      label: platform.name,
+      value: members.filter(member => platformOf(member.id) === platform).length,
+      color,
+      icon: <img src={platform.icon} alt="" className="h-5 w-5 rounded" />
+    })),
     statuses: [
       { label: '대기중', value: count('waiting'), color: '#707070', icon: '…' },
       { label: '합격', value: count('passed'), color: '#c98500', icon: '✦' },
@@ -676,7 +681,7 @@ const InternOverview = React.memo(({ streamers }) => (
   <ul className="intern-overview grid grid-cols-1 gap-1.5 min-[860px]:grid-cols-2 md:gap-2 xl:grid-cols-3 xl:gap-x-4">
     {streamers.map(streamer => {
       const lastFailed = Boolean(streamer.applies[0]?.failed); // 가장 최근 글까지 불합격이면 버튼도 빨간색
-      const platform = isChzzkId(streamer.id) ? { name: '치지직', icon: '/chzzk-icon.png' } : { name: '숲', icon: '/soop-icon.png' };
+      const platform = platformOf(streamer.id);
       return (
         <li key={streamer.id} className={`${streamer.passed ? 'passed' : ''} flex min-w-0 items-center gap-1.5 xl:gap-2.5 rounded-xl border border-white/10 bg-[#0a0a0a] py-1.5 pl-2 pr-2 transition-colors duration-300 hover:border-white/30`}>
           <Avatar key={streamer.avatar} url={streamer.avatar} name={streamer.nick} className="h-8 w-8 text-xs" />
