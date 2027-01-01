@@ -118,11 +118,11 @@
 @keyframes passed-glow { 0%, 100% { opacity: 0.55; transform: scale(0.85); } 50% { opacity: 1; transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { .passed::after, .passed-star { animation: none; } }
 
-/* 보기 버튼 상자(정사각형). 카드 옆 여백((100vw - 1152px) / 2) 안에 들어가도록 크기를 맞추고 그 가운데에 둔다.
+/* 한눈에 보기 버튼(정사각형). 카드 옆 여백((100vw - 1152px) / 2) 안에 들어가도록 크기를 맞추고 그 가운데에 둔다.
    왼쪽·아래 간격은 같게 하되 8~40px로 제한한다. */
 .overview-float {
   --gutter: calc(50vw - 576px);
-  --size: clamp(96px, calc(var(--gutter) - 32px), 136px);
+  --size: clamp(64px, calc(var(--gutter) - 32px), 84px);
   --edge: clamp(8px, calc((var(--gutter) - var(--size)) / 2), 40px);
   left: var(--edge);
   bottom: var(--edge);

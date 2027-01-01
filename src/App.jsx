@@ -439,55 +439,25 @@ const InternOfflineCard = React.memo(({ streamer, isPinned, onTogglePin }) => (
   </div>
 ));
 
-// 인턴 지망생 화면의 보기 버튼 4개를 한 상자에 묶은 것.
-// floating이면 왼쪽 아래에 뜨는 2×2 정사각형, 아니면 제목 아래의 한 줄(4칸)
-const InternViewPad = ({ items, floating = false }) => (
-  <div
-    role="group"
-    aria-label="인턴 지망생 보기 설정"
-    className={`grid gap-px overflow-hidden rounded-2xl border border-white/20 bg-white/20 shadow-2xl ${
-      floating ? 'h-full w-full grid-cols-2 grid-rows-2' : 'w-full max-w-sm grid-cols-4'
-    }`}
+// 인턴 지망생 화면의 한눈에 보기(목록) ↔ 카드 전환 버튼. floating이면 왼쪽 아래에 뜨고, 아니면 제목 아래에 놓인다
+const OverviewToggle = ({ active, onClick, floating = false }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    title="목록으로 한눈에 보기"
+    className={`flex items-center justify-center gap-2 rounded-2xl border border-white/20 font-black leading-[1.2] shadow-2xl transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffd97a] ${
+      floating ? 'h-full w-full flex-col text-[11px]' : 'h-11 px-5 text-xs'
+    } ${active ? 'bg-white text-black' : 'bg-[#0d0d0d] text-white hover:bg-white hover:text-black'}`}
   >
-    {items.map(({ key, active, onClick, icon, label, title }) => (
-      <button
-        key={key}
-        type="button"
-        onClick={onClick}
-        aria-pressed={active}
-        title={title}
-        className={`flex min-w-0 flex-col items-center justify-center gap-1 text-[10px] font-black leading-[1.2] transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ffd97a] ${
-          floating ? 'min-[1500px]:gap-1.5 min-[1500px]:text-[11px]' : 'h-16'
-        } ${active ? 'bg-white text-black' : 'bg-[#0d0d0d] text-white hover:bg-white hover:text-black'}`}
-      >
-        <span className="flex h-3.5 items-center justify-center" aria-hidden="true">{icon}</span>
-        <span>{label[0]}<br />{label[1]}</span>
-      </button>
-    ))}
-  </div>
+    <span className="flex w-3.5 flex-col gap-[3px]" aria-hidden="true">
+      <span className="h-[2px] rounded-full bg-current"></span>
+      <span className="h-[2px] rounded-full bg-current"></span>
+      <span className="h-[2px] rounded-full bg-current"></span>
+    </span>
+    <span>한눈에{floating ? <br /> : ' '}보기</span>
+  </button>
 );
-
-const PASSED_ICON = <span className="text-sm leading-none text-[#e0a92e]">✦</span>;
-const NOT_PASSED_ICON = (
-  <span className="relative text-sm leading-none opacity-70">
-    ✦<span className="absolute left-1/2 top-1/2 h-[2px] w-[18px] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-current"></span>
-  </span>
-);
-const NEW_ICON = <span className="rounded bg-[#e5484d] px-1 text-[8px] leading-[13px] tracking-wider text-white">NEW</span>;
-const LIST_ICON = (
-  <span className="flex w-3.5 flex-col gap-[3px]">
-    <span className="h-[2px] rounded-full bg-current"></span>
-    <span className="h-[2px] rounded-full bg-current"></span>
-    <span className="h-[2px] rounded-full bg-current"></span>
-  </span>
-);
-
-// 인턴 지망생을 골라 보는 조건. 서로 겹칠 일이 없어 한 번에 하나만 켜진다
-const INTERN_FILTERS = {
-  passed: streamer => streamer.passed,
-  notPassed: streamer => !streamer.passed,
-  fresh: streamer => streamer.hasNewApply
-};
 
 const YoutubeIcon = () => (
   <svg viewBox="0 0 24 24" className="h-6 w-6 flex-none" aria-hidden="true">
@@ -578,15 +548,10 @@ const LinkButton = ({ links, name, title, countTitle, shape, className = '', ite
 };
 
 // 인턴 지망생 통계. 명단(lib/roster.js)에서 바로 계산하므로 명단이 바뀌면 같이 바뀐다.
-// 지원글은 불합격(failed) / 합격(합격자의 불합격 아닌 글) / 나머지는 대기로 나눠서 셋을 더하면 전체 글 수가 된다.
 const INTERN_STATS = (() => {
   const members = Object.values(INTERN_MEMBERS);
-  const posts = members.flatMap(member => member.applies.map(post => (post.failed ? 'failed' : member.passed ? 'passed' : 'waiting')));
-  const count = status => posts.filter(post => post === status).length;
   return {
     people: members.length,
-    passedPeople: members.filter(member => member.passed).length,
-    posts: posts.length,
     platforms: [
       [PLATFORMS.chzzk, '#0ea872'],
       [PLATFORMS.soop, '#3987e5'],
@@ -596,12 +561,7 @@ const INTERN_STATS = (() => {
       value: members.filter(member => platformOf(member.id) === platform).length,
       color,
       icon: <img src={platform.icon} alt="" className="h-5 w-5 rounded" />
-    })),
-    statuses: [
-      { label: '대기중', value: count('waiting'), color: '#707070', icon: '…' },
-      { label: '합격', value: count('passed'), color: '#c98500', icon: '✦' },
-      { label: '반려', value: count('failed'), color: '#e5484d', icon: '✕' }
-    ]
+    }))
   };
 })();
 
@@ -658,18 +618,9 @@ const InternStats = () => {
       </button>
       <div className={`overflow-hidden transition-[width,visibility] duration-500 ease-out motion-reduce:transition-none ${open ? 'visible w-[17rem]' : 'invisible w-0'}`}>
         <div role="dialog" aria-label="인턴 지망생 통계" className="pointer-events-auto max-h-[90vh] w-[17rem] overflow-y-auto rounded-l-2xl border border-r-0 border-white/20 bg-[#111] p-5">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="text-xs font-black text-white/60">신청자</p>
-              <p className="mt-1 text-3xl font-black tracking-tight text-white">{INTERN_STATS.people}<span className="ml-0.5 text-sm text-white/60">명</span></p>
-            </div>
-            <div>
-              <p className="text-xs font-black text-white/60"><span className="text-[#ffe08a]" aria-hidden="true">✦ </span>서류 합격생</p>
-              <p className="mt-1 text-3xl font-black tracking-tight text-white">{INTERN_STATS.passedPeople}<span className="ml-0.5 text-sm text-white/60">명</span></p>
-            </div>
-          </div>
+          <p className="text-xs font-black text-white/60"><span className="text-[#ffe08a]" aria-hidden="true">✦ </span>서류 합격생</p>
+          <p className="mt-1 text-3xl font-black tracking-tight text-white">{INTERN_STATS.people}<span className="ml-0.5 text-sm text-white/60">명</span></p>
           <StatGroup title="방송 플랫폼" total={INTERN_STATS.people} unit="명" items={INTERN_STATS.platforms} />
-          <StatGroup title="지원글 (재신청 포함)" total={INTERN_STATS.posts} unit="개" items={INTERN_STATS.statuses} />
         </div>
       </div>
     </div>
@@ -774,7 +725,6 @@ const App = () => {
   const [showAllMembers, setShowAllMembers] = useState(false); // BIP 멤버 화면의 LIVE NOW(false) / ALL(true)
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [internOverview, setInternOverview] = useState(true);
-  const [internFilter, setInternFilter] = useState(null); // INTERN_FILTERS의 키. null이면 전원
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [selectedCategories, setSelectedCategories] = useState(() => CATEGORY_OPTIONS.map(category => category.key));
   const [pinnedIds, setPinnedIds] = useState(readPinnedIds);
@@ -814,8 +764,6 @@ const App = () => {
         applies: info.applies || [],
         youtube: info.youtube || [],
         passed: Boolean(info.passed),
-        // 가장 최근 지원글의 결과가 아직 안 나온 사람 (새로 신청했거나 재신청한 사람)
-        hasNewApply: Boolean(!info.passed && info.applies?.[0] && !info.applies[0].failed),
         avatar: prof.thumb || '',
         replay: prof.replay || null,
         // 라이브 썸네일만 매번 새로 받는다(응답 캐시는 살려야 하므로 여기서 붙인다).
@@ -888,8 +836,7 @@ const App = () => {
       .filter(streamer => (
         // 카테고리 메뉴는 BIP 멤버에만 적용된다
         (internMode || selectedCategories.includes(streamer.categoryKey)) &&
-        (showAllStreamers || streamer.isLive) &&
-        (!internMode || !internFilter || INTERN_FILTERS[internFilter](streamer))
+        (showAllStreamers || streamer.isLive)
       ))
       .sort((a, b) => {
         // 고정한 멤버가 항상 맨 앞, 그다음 라이브 우선(All 모드), 그다음 명단 순서
@@ -898,7 +845,7 @@ const App = () => {
         if (showAllStreamers && a.isLive !== b.isLive) return a.isLive ? -1 : 1;
         return (rosterMembers[a.id]?.order ?? 0) - (rosterMembers[b.id]?.order ?? 0);
       });
-  }, [streamerStatuses, internMode, rosterMembers, selectedCategories, showAllStreamers, internFilter, pinnedIds]);
+  }, [streamerStatuses, internMode, rosterMembers, selectedCategories, showAllStreamers, pinnedIds]);
 
   // 게시판 조회도 서버로 옮긴다. 메뉴 수만큼 나가던 요청이 1회가 되고,
   // 응답은 엣지에서 5분간 캐시되므로 같은 스트리머를 여러 명이 열어도 원본은 한 번만 간다.
@@ -971,7 +918,6 @@ const App = () => {
     setRosterKey('interns');
     setAutoSwitched(false); // 직접 들어온 것이면 안내를 띄우지 않는다
     setInternOverview(true); // 들어갈 때마다 한눈에 보기부터 보여준다
-    setInternFilter(null);
     setScheduleOpen(false);
     setCategoryMenuOpen(false);
   }, []);
@@ -999,24 +945,7 @@ const App = () => {
     const top = internTopRef.current;
     if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView();
   });
-  const filterItem = (key, icon, label, title) => ({
-    key, icon, label, title,
-    active: internFilter === key,
-    onClick: () => { setInternFilter(current => (current === key ? null : key)); scrollToInternTop(); }
-  });
-  const internViewItems = [
-    filterItem('passed', PASSED_ICON, ['합격자만', '보기'], '서류 합격자만 보기'),
-    filterItem('notPassed', NOT_PASSED_ICON, ['합격자', '제외'], '서류 합격자를 빼고 보기'),
-    filterItem('fresh', NEW_ICON, ['신규', '지원글'], '아직 결과가 안 나온 지원글이 있는 사람만 보기'),
-    {
-      key: 'overview',
-      icon: LIST_ICON,
-      label: ['한눈에', '보기'],
-      title: '목록으로 한눈에 보기',
-      active: internOverview,
-      onClick: () => { setInternOverview(on => !on); scrollToInternTop(); }
-    }
-  ];
+  const toggleOverview = () => { setInternOverview(on => !on); scrollToInternTop(); };
 
   // 로고를 누르면 지금 방송 중인 멤버 중 한 명을 골라 새 탭으로 연다 (카테고리 필터와 무관).
   const openRandomLive = useCallback(() => {
@@ -1059,7 +988,7 @@ const App = () => {
       {!internMode && categoryFilter}
       {/* 넓은 화면에서는 왼쪽 아래에 떠 있어서 스크롤 중에도 누를 수 있다. 위치는 index.css의 .overview-float */}
       {internMode && (
-        <div className="overview-float fixed z-50 hidden md:block"><InternViewPad items={internViewItems} floating /></div>
+        <div className="overview-float fixed z-50 hidden md:block"><OverviewToggle active={internOverview} onClick={toggleOverview} floating /></div>
       )}
       {internMode && <InternStats />}
       {internMode && autoSwitched && (
@@ -1169,7 +1098,7 @@ const App = () => {
                   <span className="passed-star" aria-hidden="true">✦</span>서류 합격
                 </p>
               </div>
-              <div className="flex w-full justify-center md:hidden"><InternViewPad items={internViewItems} /></div>
+              <div className="flex w-full justify-center md:hidden"><OverviewToggle active={internOverview} onClick={toggleOverview} /></div>
             </div>
           )}
           {showAllStreamers && scheduleOpen && !internMode ? (
@@ -1178,9 +1107,7 @@ const App = () => {
             <div className="flex min-h-[40vh] flex-col items-center justify-center gap-6 text-center">
               <div className="h-[1px] w-16 md:w-24 bg-white/20"></div>
               <p className={`text-white/70 tracking-[0.4em] md:tracking-[0.8em] text-sm md:text-lg font-black uppercase leading-relaxed ${internsLoading ? 'animate-pulse' : ''}`}>
-                {internsLoading ? 'Loading' : internMode && internFilter && streamerStatuses.length > 0 ? (
-                  '해당하는 지원자가 없어요'
-                ) : internMode ? (
+                {internsLoading ? 'Loading' : internMode ? (
                   <>Interns<br className="md:hidden" /> Unavailable</>
                 ) : (
                   <>{showAllStreamers ? 'No Selected Categories' : 'Selected'}<br className="md:hidden" /> {showAllStreamers ? 'Visible' : 'Categories Offline'}</>
